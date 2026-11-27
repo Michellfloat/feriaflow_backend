@@ -1,0 +1,33 @@
+# Build outputs
+target/
+build/
+*.jar
+*.war
+
+# IDEs e Editores
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.settings/
+.classpath
+.project
+
+# Git e Documentação
+.git/
+.gitignore
+README.md
+docs/
+
+# Docker e Variáveis de Ambiente
+Dockerfile
+docker-compose*.yml
+.dockerignore
+.env
+.env.*
+
+# Logs e Arquivos de Sistema
+*.log
+.DS_Store
+Thumbs.db

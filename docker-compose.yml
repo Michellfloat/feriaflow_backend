@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ferias_postgres
+    environment:
+      POSTGRES_DB: ferias_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ferias_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: ferias_api
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/ferias_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres_password
+      # DEV apenas: troque por segredos reais em produção (mín. 32 caracteres no JWT_SECRET)
+      JWT_SECRET: minha_chave_super_secreta_para_dev_trocar_em_prod
+      BOOTSTRAP_ADMIN_EMAIL: admin@feriaflow.local
+      BOOTSTRAP_ADMIN_SENHA: Admin@12345
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+
+volumes:
+  postgres_data:
