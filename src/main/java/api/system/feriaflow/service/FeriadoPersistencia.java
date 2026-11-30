@@ -12,8 +12,8 @@ import api.system.feriaflow.repository.FeriadoRepository;
 import api.system.feriaflow.service.FeriadosApiClient.FeriadoExterno;
 
 /**
- * Grava o cache de feriados nacionais em transaÃ§Ã£o PRÃ“PRIA: uma corrida (duas requisiÃ§Ãµes sincronizando o mesmo
- * ano) pode falhar aqui sem derrubar a transaÃ§Ã£o de fÃ©rias que a chamou.
+ * Grava o cache de feriados nacionais em transação PRÓPRIA: uma corrida (duas requisições sincronizando o mesmo
+ * ano) pode falhar aqui sem derrubar a transação de férias que a chamou.
  */
 @Component
 public class FeriadoPersistencia {

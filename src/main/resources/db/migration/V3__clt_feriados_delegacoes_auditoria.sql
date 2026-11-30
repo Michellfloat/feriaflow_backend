@@ -1,14 +1,14 @@
 -- ---------------------------------------------------------------------------
--- V3: CLT (perÃ­odo aquisitivo), feriados, delegaÃ§Ã£o de aprovaÃ§Ã£o, auditoria,
+-- V3: CLT (período aquisitivo), feriados, delegação de aprovação, auditoria,
 --     foto de perfil.
 -- ---------------------------------------------------------------------------
 
--- 1. UsuÃ¡rio: data de admissÃ£o (base do perÃ­odo aquisitivo) e foto opcional
+-- 1. Usuário: data de admissão (base do período aquisitivo) e foto opcional
 ALTER TABLE usuarios ADD COLUMN data_admissao DATE;
 ALTER TABLE usuarios ADD COLUMN foto TEXT;
 
--- 2. SolicitaÃ§Ã£o: a qual perÃ­odo aquisitivo o pedido foi debitado (data de inÃ­cio do perÃ­odo).
---    NULL em solicitaÃ§Ãµes anteriores Ã  V3 ou quando a validaÃ§Ã£o CLT estÃ¡ desligada.
+-- 2. Solicitação: a qual período aquisitivo o pedido foi debitado (data de início do período).
+--    NULL em solicitações anteriores à V3 ou quando a validação CLT está desligada.
 ALTER TABLE solicitacoes_ferias ADD COLUMN periodo_aquisitivo_inicio DATE;
 CREATE INDEX idx_ferias_usuario_periodo
     ON solicitacoes_ferias (usuario_id, periodo_aquisitivo_inicio);
@@ -26,7 +26,7 @@ CREATE TABLE feriados (
 );
 CREATE INDEX idx_feriados_origem_data ON feriados (origem, data);
 
--- 4. DelegaÃ§Ã£o do poder de aprovaÃ§Ã£o a um substituto, por setor e perÃ­odo
+-- 4. Delegação do poder de aprovação a um substituto, por setor e período
 CREATE TABLE delegacoes (
     id BIGSERIAL PRIMARY KEY,
     setor_id BIGINT NOT NULL REFERENCES setores(id),
@@ -43,7 +43,7 @@ CREATE TABLE delegacoes (
 CREATE INDEX idx_delegacoes_substituto ON delegacoes (substituto_id, ativa, data_inicio, data_fim);
 CREATE INDEX idx_delegacoes_setor ON delegacoes (setor_id);
 
--- 5. Auditoria: quem fez o quÃª e quando (nome do ator denormalizado: sobrevive a renomeaÃ§Ãµes)
+-- 5. Auditoria: quem fez o quê e quando (nome do ator denormalizado: sobrevive a renomeações)
 CREATE TABLE auditoria (
     id BIGSERIAL PRIMARY KEY,
     ocorrido_em TIMESTAMP NOT NULL,

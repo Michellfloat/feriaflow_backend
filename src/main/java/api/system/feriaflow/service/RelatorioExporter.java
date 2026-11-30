@@ -25,11 +25,11 @@ import com.lowagie.text.pdf.PdfWriter;
 
 import api.system.feriaflow.dto.response.LinhaRelatorioFeriasDTO;
 
-/** Gera o relatÃ³rio mensal de fÃ©rias aprovadas em Excel (.xlsx) e PDF. */
+/** Gera o relatório mensal de férias aprovadas em Excel (.xlsx) e PDF. */
 public final class RelatorioExporter {
 
-    private static final String[] COLUNAS = { "Colaborador", "E-mail", "Setor", "InÃ­cio", "Fim", "Dias (total)",
-            "Dias no mÃªs", "Aprovado por", "Aprovado em" };
+    private static final String[] COLUNAS = { "Colaborador", "E-mail", "Setor", "Início", "Fim", "Dias (total)",
+            "Dias no mês", "Aprovado por", "Aprovado em" };
     private static final int[] LARGURAS_XLSX = { 30, 32, 22, 12, 12, 13, 12, 24, 18 };
     private static final float[] LARGURAS_PDF = { 20f, 22f, 14f, 9f, 9f, 8f, 8f, 16f, 13f };
     private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -40,7 +40,7 @@ public final class RelatorioExporter {
 
     public static byte[] xlsx(String titulo, List<LinhaRelatorioFeriasDTO> linhas) {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = wb.createSheet("FÃ©rias aprovadas");
+            Sheet sheet = wb.createSheet("Férias aprovadas");
             Font negrito = wb.createFont();
             negrito.setBold(true);
             CellStyle cabecalho = wb.createCellStyle();
@@ -83,7 +83,7 @@ public final class RelatorioExporter {
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {
-            throw new IllegalStateException("Falha ao gerar o Excel do relatÃ³rio", e);
+            throw new IllegalStateException("Falha ao gerar o Excel do relatório", e);
         }
     }
 
@@ -125,7 +125,7 @@ public final class RelatorioExporter {
             doc.close();
             return out.toByteArray();
         } catch (IOException | DocumentException e) {
-            throw new IllegalStateException("Falha ao gerar o PDF do relatÃ³rio", e);
+            throw new IllegalStateException("Falha ao gerar o PDF do relatório", e);
         }
     }
 

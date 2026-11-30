@@ -60,7 +60,7 @@ public class SolicitacaoFerias extends BaseEntity {
     @Column(name = "decidido_em")
     private LocalDateTime decididoEm;
 
-    /** InÃ­cio do perÃ­odo aquisitivo (CLT) ao qual os dias foram debitados; nulo se a CLT estava desligada. */
+    /** Início do período aquisitivo (CLT) ao qual os dias foram debitados; nulo se a CLT estava desligada. */
     @Column(name = "periodo_aquisitivo_inicio")
     private LocalDate periodoAquisitivoInicio;
 

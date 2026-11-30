@@ -24,7 +24,7 @@ class RegrasCltTest {
         return v.map(Violacao::codigo).orElse("OK");
     }
 
-    // ------------------------------------------------------------ perÃ­odo aquisitivo
+    // ------------------------------------------------------------ período aquisitivo
 
     @Test
     void antesDeDozeMesesNaoHaPeriodoCompleto() {
@@ -62,13 +62,13 @@ class RegrasCltTest {
         assertThat(RegrasClt.periodosCompletos(d(2024, 2, 29), d(2026, 12, 1))).hasSize(2);
     }
 
-    // ------------------------------------------------------------ escolha do perÃ­odo
+    // ------------------------------------------------------------ escolha do período
 
     @Test
     void pedidoQueNaoCabeNoPeriodoMaisAntigoVaiParaOProximoComSaldo() {
         List<PeriodoAquisitivo> p = RegrasClt.periodosCompletos(d(2024, 3, 10), d(2026, 6, 1));
         Map<LocalDate, Integer> usado = new HashMap<>();
-        usado.put(d(2024, 3, 10), 27); // sobram 3 dias no 1Âº perÃ­odo
+        usado.put(d(2024, 3, 10), 27); // sobram 3 dias no 1º período
 
         assertThat(RegrasClt.primeiroComSaldo(p, usado, 10).map(PeriodoAquisitivo::inicio))
                 .contains(d(2025, 3, 10));
@@ -127,8 +127,8 @@ class RegrasCltTest {
         assertThat(codigo(RegrasClt.validarFracionamento(List.of(20), 10))).isEqualTo("OK");
     }
 
-    // ------------------------------------------------------------ inÃ­cio vedado
-    // 01/12/2026 Ã© uma terÃ§a-feira
+    // ------------------------------------------------------------ início vedado
+    // 01/12/2026 é uma terça-feira
 
     @Test
     void inicioEmTercaEQuartaEhPermitido() {
@@ -144,7 +144,7 @@ class RegrasCltTest {
 
     @Test
     void inicioEmFimDeSemanaEhVedado() {
-        assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 5), Set.of()))).isEqualTo("INICIO_VEDADO"); // sÃ¡bado
+        assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 5), Set.of()))).isEqualTo("INICIO_VEDADO"); // sábado
         assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 6), Set.of()))).isEqualTo("INICIO_VEDADO"); // domingo
         assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 7), Set.of()))).isEqualTo("OK"); // segunda
     }
@@ -152,7 +152,7 @@ class RegrasCltTest {
     @Test
     void inicioNosDoisDiasQueAntecedemFeriadoEhVedado() {
         Set<LocalDate> natal = Set.of(d(2026, 12, 25)); // sexta-feira
-        assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 22), natal))).isEqualTo("OK"); // terÃ§a: Natal em 3 dias
+        assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 22), natal))).isEqualTo("OK"); // terça: Natal em 3 dias
         assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 23), natal))).isEqualTo("INICIO_VEDADO");
         assertThat(codigo(RegrasClt.validarInicio(d(2026, 12, 24), natal))).isEqualTo("INICIO_VEDADO");
         assertThat(RegrasClt.validarInicio(d(2026, 12, 23), natal).orElseThrow().mensagem()).contains("feriado");

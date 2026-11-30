@@ -27,7 +27,9 @@ public record UsuarioUpdateRequestDTO(
 
         @NotNull(message = "O campo ativo é obrigatório")
         Boolean ativo,
-        @PastOrPresent(message = "A data de admissÃ£o nÃ£o pode ser futura") LocalDate dataAdmissao) {
+        @PastOrPresent(message = "A data de admissão não pode ser futura") LocalDate dataAdmissao) {
+
+    /** Retrocompatibilidade: chamadas anteriores à V3 não informavam a data de admissão. */
     public UsuarioUpdateRequestDTO(String nome, String email, Perfil perfil, Long setorId, Boolean ativo) {
         this(nome, email, perfil, setorId, ativo, null);
     }

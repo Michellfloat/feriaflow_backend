@@ -26,7 +26,7 @@ public class RelatorioController {
         this.relatorioService = relatorioService;
     }
 
-    /** PrÃ©-visualizaÃ§Ã£o (JSON) das fÃ©rias aprovadas do mÃªs. Sem setorId: todos os setores (ADMIN). */
+    /** Pré-visualização (JSON) das férias aprovadas do mês. Sem setorId: todos os setores (ADMIN). */
     @GetMapping("/ferias")
     public ResponseEntity<java.util.List<LinhaRelatorioFeriasDTO>> previa(
             @AuthenticationPrincipal UsuarioPrincipal usuario, @RequestParam int ano, @RequestParam int mes,
@@ -34,7 +34,7 @@ public class RelatorioController {
         return ResponseEntity.ok(relatorioService.linhas(usuario, ano, mes, setorId));
     }
 
-    /** ExportaÃ§Ã£o em PDF ou XLSX para contabilidade/RH. */
+    /** Exportação em PDF ou XLSX para contabilidade/RH. */
     @GetMapping("/ferias/exportar")
     public ResponseEntity<byte[]> exportar(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestParam int ano, @RequestParam int mes, @RequestParam(required = false) Long setorId,

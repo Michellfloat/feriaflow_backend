@@ -17,10 +17,10 @@ import api.system.feriaflow.repository.SetorRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 
 /**
- * Regras de "quem pode o quÃª" que dependem de dados.
+ * Regras de "quem pode o quê" que dependem de dados.
  *
- * Gerir um setor (aprovar/rejeitar, ver fila e calendÃ¡rio) = ADMIN, gestor do setor OU substituto com delegaÃ§Ã£o
- * vigente. AÃ§Ãµes estruturais (alterar o limite, delegar) exigem o gestor de fato ou ADMIN.
+ * Gerir um setor (aprovar/rejeitar, ver fila e calendário) = ADMIN, gestor do setor OU substituto com delegação
+ * vigente. Ações estruturais (alterar o limite, delegar) exigem o gestor de fato ou ADMIN.
  */
 @Service
 public class AutorizacaoService {
@@ -46,18 +46,18 @@ public class AutorizacaoService {
 
     public void exigirGestaoDoSetor(UsuarioPrincipal usuario, Long setorId) {
         if (!podeGerirSetor(usuario, setorId)) {
-            throw new AccessDeniedException("UsuÃ¡rio nÃ£o gere o setor " + setorId);
+            throw new AccessDeniedException("Usuário não gere o setor " + setorId);
         }
     }
 
-    /** Estrito: o substituto NÃƒO passa (ex.: alterar limite, conceder delegaÃ§Ã£o). */
+    /** Estrito: o substituto NÃO passa (ex.: alterar limite, conceder delegação). */
     public void exigirGestorOuAdmin(UsuarioPrincipal usuario, Long setorId) {
         if (!ehGestorOuAdmin(usuario, setorId)) {
             throw new AccessDeniedException("Apenas o gestor do setor " + setorId + " ou um ADMIN pode fazer isto");
         }
     }
 
-    /** Setores que o usuÃ¡rio gere por ser gestor ou substituto vigente (ADMIN gere todos: tratar Ã  parte). */
+    /** Setores que o usuário gere por ser gestor ou substituto vigente (ADMIN gere todos: tratar à parte). */
     public Set<Long> setoresGeridos(UsuarioPrincipal usuario) {
         Set<Long> ids = new LinkedHashSet<>(setorRepository.findIdsByGestorId(usuario.id()));
         ids.addAll(delegacaoRepository.setorIdsVigentesDoSubstituto(usuario.id(), LocalDate.now(clock)));

@@ -21,8 +21,8 @@ import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 
 /**
- * DelegaÃ§Ã£o do poder de aprovaÃ§Ã£o a um substituto (ex.: durante as fÃ©rias do gestor).
- * O substituto aprova/rejeita e vÃª fila e calendÃ¡rio do setor, mas nÃ£o altera limite nem delega de novo.
+ * Delegação do poder de aprovação a um substituto (ex.: durante as férias do gestor).
+ * O substituto aprova/rejeita e vê fila e calendário do setor, mas não altera limite nem delega de novo.
  */
 @Service
 public class DelegacaoService {
@@ -49,25 +49,25 @@ public class DelegacaoService {
     public DelegacaoResponseDTO criar(UsuarioPrincipal ator, DelegacaoRequestDTO dto) {
         autorizacao.exigirGestorOuAdmin(ator, dto.setorId());
         Setor setor = setorRepository.findByIdComGestor(dto.setorId())
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + dto.setorId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + dto.setorId()));
         if (setor.getGestor() == null) {
-            throw new BusinessException("O setor nÃ£o possui gestor para delegar.");
+            throw new BusinessException("O setor não possui gestor para delegar.");
         }
         LocalDate hoje = LocalDate.now(clock);
         if (dto.dataFim().isBefore(dto.dataInicio())) {
-            throw new BusinessException("A data final nÃ£o pode ser anterior Ã  data inicial.");
+            throw new BusinessException("A data final não pode ser anterior à data inicial.");
         }
         if (dto.dataFim().isBefore(hoje)) {
-            throw new BusinessException("A delegaÃ§Ã£o deve terminar hoje ou no futuro.");
+            throw new BusinessException("A delegação deve terminar hoje ou no futuro.");
         }
         Usuario substituto = usuarioRepository.findById(dto.substitutoId())
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "UsuÃ¡rio nÃ£o encontrado com ID: " + dto.substitutoId()));
+                        "Usuário não encontrado com ID: " + dto.substitutoId()));
         if (!Boolean.TRUE.equals(substituto.getAtivo())) {
-            throw new BusinessException("O substituto informado estÃ¡ inativo.");
+            throw new BusinessException("O substituto informado está inativo.");
         }
         if (substituto.getId().equals(setor.getGestor().getId())) {
-            throw new BusinessException("O gestor nÃ£o pode ser o prÃ³prio substituto.");
+            throw new BusinessException("O gestor não pode ser o próprio substituto.");
         }
 
         Delegacao salva = repository.save(Delegacao.builder()
@@ -86,17 +86,17 @@ public class DelegacaoService {
     @Transactional
     public void revogar(UsuarioPrincipal ator, Long id) {
         Delegacao delegacao = repository.findDetalhadaById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("DelegaÃ§Ã£o nÃ£o encontrada com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Delegação não encontrada com ID: " + id));
         autorizacao.exigirGestorOuAdmin(ator, delegacao.getSetor().getId());
         if (!Boolean.TRUE.equals(delegacao.getAtiva())) {
             return; // idempotente
         }
         delegacao.setAtiva(false);
         auditoria.registrar(ator, AcaoAuditoria.DELEGACAO_REVOGADA, "Delegacao", id, delegacao.getSetor().getId(),
-                "DelegaÃ§Ã£o de " + delegacao.getSubstituto().getNome() + " revogada");
+                "Delegação de " + delegacao.getSubstituto().getNome() + " revogada");
     }
 
-    /** ADMIN vÃª todas; os demais veem as que concederam ou receberam. */
+    /** ADMIN vê todas; os demais veem as que concederam ou receberam. */
     @Transactional(readOnly = true)
     public List<DelegacaoResponseDTO> listar(UsuarioPrincipal usuario) {
         LocalDate hoje = LocalDate.now(clock);

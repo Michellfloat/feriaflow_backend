@@ -65,7 +65,7 @@ class FeriasServiceTest {
     @Mock ApplicationEventPublisher eventos;
 
     // "Hoje" = 24/11/2026
-    //TODO:MudanÃ§a feita no sistema, com a MudanÃ§a do Record, foi efetuado alteraÃ§Ã£o no AppProperties para chamar o modelo padrÃ£o criado.
+    //TODO:Mudança feita no sistema, com a Mudança do Record, foi efetuado alteração no AppProperties para chamar o modelo padrão criado.
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-24T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     private final AppProperties props = AppProperties.padrao();
 
@@ -139,7 +139,7 @@ class FeriasServiceTest {
     @Test
     void solicitar_violacaoDaCltNaoGravaNemAuditaNemNotifica() {
         when(regrasClt.validar(any(), any(), any(), any())).thenThrow(
-                BusinessException.conflito("INICIO_VEDADO", "inÃ­cio vedado"));
+                BusinessException.conflito("INICIO_VEDADO", "início vedado"));
 
         assertThatThrownBy(() -> service.solicitar(principalAna, new SolicitarFeriasRequestDTO(d(12, 3), d(12, 12))))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -153,7 +153,7 @@ class FeriasServiceTest {
     void solicitar_naoFazChamadaDeRedeComOLockDoSetorEmMaos() {
         service.solicitar(principalAna, new SolicitarFeriasRequestDTO(d(12, 1), d(12, 5)));
 
-        // os feriados (que podem ir Ã  BrasilAPI) tÃªm de ser consultados ANTES de travar o setor
+        // os feriados (que podem ir à BrasilAPI) têm de ser consultados ANTES de travar o setor
         InOrder ordem = inOrder(feriados, setorRepository);
         ordem.verify(feriados).datasEntre(d(12, 1), d(12, 3));
         ordem.verify(setorRepository).findByIdWithLock(SETOR_ID);
@@ -285,7 +285,7 @@ class FeriasServiceTest {
     @Test
     void aprovar_usuarioSemPermissaoNoSetorNemChegaATravarOSetor() {
         when(feriasRepository.findSetorIdById(50L)).thenReturn(Optional.of(SETOR_ID));
-        doThrow(new AccessDeniedException("nÃ£o gere")).when(autorizacao).exigirGestaoDoSetor(any(), eq(SETOR_ID));
+        doThrow(new AccessDeniedException("não gere")).when(autorizacao).exigirGestaoDoSetor(any(), eq(SETOR_ID));
 
         assertThatThrownBy(() -> service.aprovar(principalGestor, 50L)).isInstanceOf(AccessDeniedException.class);
         verify(setorRepository, never()).findByIdWithLock(any());
@@ -360,7 +360,7 @@ class FeriasServiceTest {
 
     @Test
     void cancelar_pedidoDeOutroUsuarioRetorna404SemTravarOSetor() {
-        // existsByIdAndUsuarioId devolve false por padrÃ£o
+        // existsByIdAndUsuarioId devolve false por padrão
         assertThatThrownBy(() -> service.cancelar(principalAna, 50L)).isInstanceOf(ResourceNotFoundException.class);
         verify(setorRepository, never()).findByIdWithLock(any());
     }
@@ -387,7 +387,7 @@ class FeriasServiceTest {
                         e -> assertThat(e.getCodigo()).isEqualTo("FERIAS_STATUS_INVALIDO"));
     }
 
-    // ---------------------------------------------------------------- pendentes (delegaÃ§Ã£o)
+    // ---------------------------------------------------------------- pendentes (delegação)
 
     @Test
     void listarPendentes_substitutoVeOsSetoresDelegados() {

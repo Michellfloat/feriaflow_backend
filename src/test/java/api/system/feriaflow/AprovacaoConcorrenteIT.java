@@ -44,7 +44,10 @@ import api.system.feriaflow.service.FeriasService;
 @TestPropertySource(properties = {
         "app.jwt.secret=segredo-de-teste-com-mais-de-32-caracteres",
         "app.bootstrap-admin.email=",
-        "app.bootstrap-admin.senha="
+        "app.bootstrap-admin.senha=",
+        // este teste isola o LOCK do setor: sem CLT e sem rede (BrasilAPI)
+        "app.clt.habilitado=false",
+        "app.feriados.consultar-api=false"
 })
 class AprovacaoConcorrenteIT {
 

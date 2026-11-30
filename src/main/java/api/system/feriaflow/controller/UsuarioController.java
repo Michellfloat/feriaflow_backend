@@ -80,7 +80,7 @@ public class UsuarioController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Saldo de fÃ©rias (CLT) de um colaborador, para o RH. */
+    /** Saldo de férias (CLT) de um colaborador, para o RH. */
     @GetMapping("/{id}/saldo")
     public ResponseEntity<SaldoFeriasResponseDTO> saldo(@PathVariable Long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referencia) {

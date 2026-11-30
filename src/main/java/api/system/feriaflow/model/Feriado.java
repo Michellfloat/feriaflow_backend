@@ -34,7 +34,7 @@ public class Feriado extends BaseEntity {
     @Column(nullable = false, length = 20)
     private OrigemFeriado origem;
 
-    /** Feriado local que se repete todo ano no mesmo dia/mÃªs (ex.: aniversÃ¡rio da cidade). */
+    /** Feriado local que se repete todo ano no mesmo dia/mês (ex.: aniversário da cidade). */
     @Column(nullable = false)
     @Builder.Default
     private Boolean recorrente = false;

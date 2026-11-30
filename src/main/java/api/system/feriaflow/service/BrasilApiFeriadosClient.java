@@ -11,11 +11,11 @@ import org.springframework.web.client.RestClient;
 
 import api.system.feriaflow.config.AppProperties;
 
-/** Consome https://brasilapi.com.br/api/feriados/v1/{ano} com timeouts curtos (nunca trava o pedido do usuÃ¡rio). */
+/** Consome https://brasilapi.com.br/api/feriados/v1/{ano} com timeouts curtos (nunca trava o pedido do usuário). */
 @Component
 public class BrasilApiFeriadosClient implements FeriadosApiClient {
 
-    /** Formato da BrasilAPI: [{"date":"2026-01-01","name":"ConfraternizaÃ§Ã£o mundial","type":"national"}]. */
+    /** Formato da BrasilAPI: [{"date":"2026-01-01","name":"Confraternização mundial","type":"national"}]. */
     record Item(LocalDate date, String name) {
     }
 

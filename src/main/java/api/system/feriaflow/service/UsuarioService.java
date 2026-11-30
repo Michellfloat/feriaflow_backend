@@ -156,7 +156,7 @@ public class UsuarioService {
         }
         auditoria.registrar(ator, AcaoAuditoria.USUARIO_ATUALIZADO, ENTIDADE, id, dto.setorId(),
                 usuario.getNome() + ": perfil " + usuario.getPerfil() + ", ativo=" + usuario.getAtivo()
-                        + ", admissÃ£o=" + usuario.getDataAdmissao() + ", setor=" + dto.setorId());
+                        + ", admissão=" + usuario.getDataAdmissao() + ", setor=" + dto.setorId());
         return UsuarioMapper.toResponse(usuario);
     }
 

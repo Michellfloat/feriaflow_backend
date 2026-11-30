@@ -4,7 +4,7 @@ import java.util.List;
 
 import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Pessoa;
 
-/** Um meio de entrega (e-mail, webhook...). ImplementaÃ§Ãµes nunca devem propagar exceÃ§Ã£o. */
+/** Um meio de entrega (e-mail, webhook...). Implementações nunca devem propagar exceção. */
 public interface CanalNotificacao {
 
     record Mensagem(List<Pessoa> para, String assunto, String texto) {

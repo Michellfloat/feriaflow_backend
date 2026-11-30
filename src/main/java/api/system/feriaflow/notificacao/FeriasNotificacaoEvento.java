@@ -4,8 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Evento de domÃ­nio publicado dentro da transaÃ§Ã£o de fÃ©rias e consumido SOMENTE apÃ³s o commit.
- * Carrega apenas valores simples (sem entidades), pois Ã© tratado fora da transaÃ§Ã£o e de forma assÃ­ncrona.
+ * Evento de domínio publicado dentro da transação de férias e consumido SOMENTE após o commit.
+ * Carrega apenas valores simples (sem entidades), pois é tratado fora da transação e de forma assíncrona.
  */
 public record FeriasNotificacaoEvento(
         Tipo tipo,

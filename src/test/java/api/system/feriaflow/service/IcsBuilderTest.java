@@ -22,7 +22,7 @@ class IcsBuilderTest {
 
     @Test
     void estruturaBasicaDoCalendario() {
-        String ics = IcsBuilder.construir("Minhas fÃ©rias", List.of(evento("FÃ©rias", null)), AGORA);
+        String ics = IcsBuilder.construir("Minhas férias", List.of(evento("Férias", null)), AGORA);
 
         assertThat(ics).startsWith("BEGIN:VCALENDAR\r\n").endsWith("END:VCALENDAR\r\n");
         assertThat(ics).contains("VERSION:2.0\r\n", "BEGIN:VEVENT\r\n", "END:VEVENT\r\n",
@@ -31,24 +31,24 @@ class IcsBuilderTest {
 
     @Test
     void eventoDeDiaInteiroComFimExclusivo() {
-        String ics = IcsBuilder.construir("c", List.of(evento("FÃ©rias", null)), AGORA);
+        String ics = IcsBuilder.construir("c", List.of(evento("Férias", null)), AGORA);
 
         assertThat(ics).contains("DTSTART;VALUE=DATE:20261201\r\n");
-        assertThat(ics).contains("DTEND;VALUE=DATE:20261211\r\n"); // Ãºltimo dia (10) + 1
+        assertThat(ics).contains("DTEND;VALUE=DATE:20261211\r\n"); // último dia (10) + 1
     }
 
     @Test
     void escapaVirgulaPontoEVirgulaEQuebraDeLinha() {
-        String ics = IcsBuilder.construir("FÃ©rias, TI; 2026", List.of(evento("Ana, da TI", "Gil;\nBoa viagem")), AGORA);
+        String ics = IcsBuilder.construir("Férias, TI; 2026", List.of(evento("Ana, da TI", "Gil;\nBoa viagem")), AGORA);
 
-        assertThat(ics).contains("X-WR-CALNAME:FÃ©rias\\, TI\\; 2026");
+        assertThat(ics).contains("X-WR-CALNAME:Férias\\, TI\\; 2026");
         assertThat(ics).contains("SUMMARY:Ana\\, da TI");
         assertThat(ics).contains("DESCRIPTION:Gil\\;\\nBoa viagem");
     }
 
     @Test
     void nenhumaLinhaPassaDe75OctetosInclusiveComAcentos() {
-        String ics = IcsBuilder.construir("c", List.of(evento("Ã©".repeat(100), "x".repeat(300))), AGORA);
+        String ics = IcsBuilder.construir("c", List.of(evento("é".repeat(100), "x".repeat(300))), AGORA);
 
         for (String linha : ics.split("\r\n")) {
             assertThat(linha.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);

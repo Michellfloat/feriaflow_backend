@@ -51,7 +51,7 @@ public class SetorService {
     public SetorResponseDTO criar(UsuarioPrincipal ator, SetorRequestDTO dto) {
         String nome = dto.nome().trim();
         if (setorRepository.existsByNomeIgnoreCase(nome)) {
-            throw BusinessException.conflito("SETOR_DUPLICADO", "JÃ¡ existe um setor cadastrado com o nome: " + nome);
+            throw BusinessException.conflito("SETOR_DUPLICADO", "Já existe um setor cadastrado com o nome: " + nome);
         }
         Setor salvo = setorRepository.save(SetorMapper.toEntity(dto));
         auditoria.registrar(ator, AcaoAuditoria.SETOR_CRIADO, ENTIDADE, salvo.getId(), salvo.getId(),
@@ -64,7 +64,7 @@ public class SetorService {
         return setorRepository.listarComGestor().stream().map(SetorMapper::toResponse).toList();
     }
 
-    /** Setores que o usuÃ¡rio gere (gestor ou substituto vigente; ADMIN: todos). */
+    /** Setores que o usuário gere (gestor ou substituto vigente; ADMIN: todos). */
     @Transactional(readOnly = true)
     public List<SetorResponseDTO> listarGeridos(UsuarioPrincipal usuario) {
         if (usuario.isAdmin()) {
@@ -73,7 +73,7 @@ public class SetorService {
         return carregarPorIds(autorizacao.setoresGeridos(usuario)).stream().map(SetorMapper::toResponse).toList();
     }
 
-    /** Setores que o usuÃ¡rio gere e o setor ao qual pertence (sem duplicar). */
+    /** Setores que o usuário gere e o setor ao qual pertence (sem duplicar). */
     @Transactional(readOnly = true)
     public List<SetorResponseDTO> listarMeus(UsuarioPrincipal usuario) {
         if (usuario.isAdmin()) {
@@ -107,10 +107,10 @@ public class SetorService {
     @Transactional
     public SetorResponseDTO atualizar(UsuarioPrincipal ator, Long id, SetorRequestDTO dto) {
         Setor setor = setorRepository.findByIdWithLock(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + id));
         String nome = dto.nome().trim();
         if (setorRepository.existsByNomeIgnoreCaseAndIdNot(nome, id)) {
-            throw BusinessException.conflito("SETOR_DUPLICADO", "JÃ¡ existe um setor cadastrado com o nome: " + nome);
+            throw BusinessException.conflito("SETOR_DUPLICADO", "Já existe um setor cadastrado com o nome: " + nome);
         }
         String antes = setor.getNome() + " (limite " + setor.getLimiteSimultaneo() + ")";
         setor.setNome(nome);
@@ -121,14 +121,14 @@ public class SetorService {
     }
 
     /**
-     * Altera o limite de fÃ©rias simultÃ¢neas. Vale para as prÃ³ximas decisÃµes: fÃ©rias jÃ¡ aprovadas nÃ£o sÃ£o
-     * desfeitas, mesmo que o novo limite seja menor que a ocupaÃ§Ã£o atual.
+     * Altera o limite de férias simultâneas. Vale para as próximas decisões: férias já aprovadas não são
+     * desfeitas, mesmo que o novo limite seja menor que a ocupação atual.
      */
     @Transactional
     public SetorResponseDTO alterarLimite(UsuarioPrincipal usuario, Long id, LimiteSetorRequestDTO dto) {
-        autorizacao.exigirGestorOuAdmin(usuario, id); // substituto (delegaÃ§Ã£o) nÃ£o altera o limite
+        autorizacao.exigirGestorOuAdmin(usuario, id); // substituto (delegação) não altera o limite
         Setor setor = setorRepository.findByIdWithLock(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + id));
         int anterior = setor.getLimiteSimultaneo();
         setor.setLimiteSimultaneo(dto.limiteSimultaneo());
         auditoria.registrar(usuario, AcaoAuditoria.LIMITE_ALTERADO, ENTIDADE, id, id,
@@ -139,32 +139,32 @@ public class SetorService {
     @Transactional
     public SetorResponseDTO definirGestor(UsuarioPrincipal ator, Long id, GestorSetorRequestDTO dto) {
         Setor setor = setorRepository.findByIdWithLock(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + id));
         Usuario gestor = usuarioRepository.findById(dto.gestorId())
-                .orElseThrow(() -> new ResourceNotFoundException("UsuÃ¡rio nÃ£o encontrado com ID: " + dto.gestorId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado com ID: " + dto.gestorId()));
         if (!Boolean.TRUE.equals(gestor.getAtivo())) {
-            throw new BusinessException("O gestor informado estÃ¡ inativo.");
+            throw new BusinessException("O gestor informado está inativo.");
         }
         if (gestor.getPerfil() != Perfil.GESTOR) {
-            throw new BusinessException("O usuÃ¡rio informado nÃ£o possui o perfil GESTOR.");
+            throw new BusinessException("O usuário informado não possui o perfil GESTOR.");
         }
         setor.setGestor(gestor);
         auditoria.registrar(ator, AcaoAuditoria.GESTOR_DEFINIDO, ENTIDADE, id, id,
-                gestor.getNome() + " Ã© o gestor de " + setor.getNome());
+                gestor.getNome() + " é o gestor de " + setor.getNome());
         return SetorMapper.toResponse(setor);
     }
 
     @Transactional
     public void excluir(UsuarioPrincipal ator, Long id) {
         Setor setor = setorRepository.findByIdWithLock(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + id));
         if (usuarioRepository.existsBySetorId(id)) {
             throw BusinessException.conflito("SETOR_COM_USUARIOS",
                     "O setor possui colaboradores vinculados. Transfira-os antes de excluir.");
         }
         if (feriasRepository.existsBySetorId(id)) {
             throw BusinessException.conflito("SETOR_COM_HISTORICO",
-                    "O setor possui histÃ³rico de fÃ©rias e nÃ£o pode ser excluÃ­do.");
+                    "O setor possui histórico de férias e não pode ser excluído.");
         }
         setorRepository.delete(setor);
         auditoria.registrar(ator, AcaoAuditoria.SETOR_EXCLUIDO, ENTIDADE, id, id, setor.getNome());
@@ -172,6 +172,6 @@ public class SetorService {
 
     private Setor carregar(Long id) {
         return setorRepository.findByIdComGestor(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + id));
     }
 }

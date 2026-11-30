@@ -3,7 +3,7 @@ package api.system.feriaflow.dto.response;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** Uma linha do relatÃ³rio mensal de fÃ©rias aprovadas (contabilidade/RH). */
+/** Uma linha do relatório mensal de férias aprovadas (contabilidade/RH). */
 public record LinhaRelatorioFeriasDTO(
         String colaborador,
         String email,

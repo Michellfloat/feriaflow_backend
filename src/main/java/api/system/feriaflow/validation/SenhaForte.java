@@ -15,7 +15,7 @@ import jakarta.validation.Payload;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface SenhaForte {
 
-    String message() default "A senha deve ter entre 8 e 72 bytes, conter letra maiÃºscula, minÃºscula, nÃºmero e sÃ­mbolo, sem espaÃ§os.";
+    String message() default "A senha deve ter entre 8 e 72 bytes, conter letra maiúscula, minúscula, número e símbolo, sem espaços.";
 
     Class<?>[] groups() default {};
 

@@ -42,17 +42,17 @@ import api.system.feriaflow.service.OcupacaoCalculator.Periodo;
 import jakarta.persistence.EntityManager;
 
 /**
- * Regras de fÃ©rias.
+ * Regras de férias.
  *
- * ConcorrÃªncia: toda operaÃ§Ã£o que muda o estado das fÃ©rias de um setor (solicitar, cancelar, aprovar, rejeitar)
- * adquire primeiro o lock pessimista da linha do setor (SELECT ... FOR UPDATE) e sÃ³ entÃ£o lÃª o estado que vai
- * decidir (solicitaÃ§Ã£o, saldo CLT, ocupaÃ§Ã£o). Assim, duas operaÃ§Ãµes simultÃ¢neas no mesmo setor sÃ£o serializadas e
- * a segunda enxerga a primeira jÃ¡ confirmada.
+ * Concorrência: toda operação que muda o estado das férias de um setor (solicitar, cancelar, aprovar, rejeitar)
+ * adquire primeiro o lock pessimista da linha do setor (SELECT ... FOR UPDATE) e só então lê o estado que vai
+ * decidir (solicitação, saldo CLT, ocupação). Assim, duas operações simultâneas no mesmo setor são serializadas e
+ * a segunda enxerga a primeira já confirmada.
  *
- * Nenhuma chamada de rede acontece com o lock em mÃ£os: os feriados sÃ£o consultados ANTES de travar o setor.
+ * Nenhuma chamada de rede acontece com o lock em mãos: os feriados são consultados ANTES de travar o setor.
  *
- * Antes do lock, evite carregar o Setor e a solicitaÃ§Ã£o como entidades gerenciadas (use projeÃ§Ãµes de id): o
- * contexto de persistÃªncia devolveria o estado de antes do lock. O refresh em travarSetor() Ã© a rede de seguranÃ§a.
+ * Antes do lock, evite carregar o Setor e a solicitação como entidades gerenciadas (use projeções de id): o
+ * contexto de persistência devolveria o estado de antes do lock. O refresh em travarSetor() é a rede de segurança.
  */
 @Service
 public class FeriasService {
@@ -101,7 +101,7 @@ public class FeriasService {
         Long setorId = setorIdDe(usuario);
         validarPeriodo(dto.dataInicio(), dto.dataFim());
 
-        // Rede (BrasilAPI) sÃ³ ANTES do lock.
+        // Rede (BrasilAPI) só ANTES do lock.
         Set<LocalDate> feriadosProximos = feriados.datasEntre(dto.dataInicio(), dto.dataInicio().plusDays(2));
 
         Setor setor = travarSetor(setorId);
@@ -125,19 +125,19 @@ public class FeriasService {
                 .map(u -> new Pessoa(u.getNome(), u.getEmail())).toList();
         publicar(Tipo.NOVA_SOLICITACAO, salva, responsaveis, null, null);
 
-        log.info("FÃ©rias {} solicitadas por usuÃ¡rio {} (setor {}): {} a {}", salva.getId(), usuario.getId(), setorId,
+        log.info("Férias {} solicitadas por usuário {} (setor {}): {} a {}", salva.getId(), usuario.getId(), setorId,
                 dto.dataInicio(), dto.dataFim());
         return FeriasMapper.toResponse(salva);
     }
 
-    /** PrÃ©-validaÃ§Ã£o sem efeitos colaterais, para o feedback imediato da tela de solicitaÃ§Ã£o. */
-    @Transactional(readOnly = true)
+    /** Pré-validação sem efeitos colaterais, para o feedback imediato da tela de solicitação. */
+    // Sem @Transactional externo: evita rollback-only quando regrasClt.validar lanca BusinessException
     public DisponibilidadeResponseDTO verificarDisponibilidade(UsuarioPrincipal principal, LocalDate inicio,
             LocalDate fim) {
         long dias = (inicio != null && fim != null) ? ChronoUnit.DAYS.between(inicio, fim) + 1 : 0;
         try {
             if (inicio == null || fim == null) {
-                throw new BusinessException("Informe a data de inÃ­cio e a data de fim.");
+                throw new BusinessException("Informe a data de início e a data de fim.");
             }
             Usuario usuario = carregarUsuario(principal.id());
             Long setorId = setorIdDe(usuario);
@@ -146,7 +146,7 @@ public class FeriasService {
             Set<LocalDate> feriadosProximos = feriados.datasEntre(inicio, inicio.plusDays(2));
             regrasClt.validar(usuario, inicio, fim, feriadosProximos);
             Setor setor = setorRepository.findById(setorId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado."));
+                    .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado."));
             validarLimiteDoSetor(setor, inicio, fim, null);
             return new DisponibilidadeResponseDTO(inicio, fim, dias, true, null, null);
         } catch (BusinessException e) {
@@ -159,11 +159,11 @@ public class FeriasService {
         return saldoDe(principal.id(), referencia);
     }
 
-    /** Saldo de qualquer usuÃ¡rio (a autorizaÃ§Ã£o â€” ADMIN â€” Ã© feita no controller). */
+    /** Saldo de qualquer usuário (a autorização — ADMIN — é feita no controller). */
     @Transactional(readOnly = true)
     public SaldoFeriasResponseDTO saldoDe(Long usuarioId, LocalDate referencia) {
         Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResourceNotFoundException("UsuÃ¡rio nÃ£o encontrado com ID: " + usuarioId));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado com ID: " + usuarioId));
         return regrasClt.saldo(usuario, referencia != null ? referencia : LocalDate.now(clock));
     }
 
@@ -177,9 +177,9 @@ public class FeriasService {
 
     @Transactional
     public FeriasResponseDTO cancelar(UsuarioPrincipal principal, Long id) {
-        // VerificaÃ§Ã£o barata antes de travar o setor; 404 (e nÃ£o 403) para nÃ£o revelar a existÃªncia de pedidos alheios.
+        // Verificação barata antes de travar o setor; 404 (e não 403) para não revelar a existência de pedidos alheios.
         if (!feriasRepository.existsByIdAndUsuarioId(id, principal.id())) {
-            throw new ResourceNotFoundException("SolicitaÃ§Ã£o nÃ£o encontrada com ID: " + id);
+            throw new ResourceNotFoundException("Solicitação não encontrada com ID: " + id);
         }
         Long setorId = setorIdDaSolicitacao(id);
         travarSetor(setorId);
@@ -187,7 +187,7 @@ public class FeriasService {
         SolicitacaoFerias ferias = carregarSolicitacao(id);
         ferias.cancelar();
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_CANCELADA, ENTIDADE, id, setorId, descrever(ferias));
-        log.info("FÃ©rias {} canceladas pelo colaborador {}", id, principal.id());
+        log.info("Férias {} canceladas pelo colaborador {}", id, principal.id());
         return FeriasMapper.toResponse(ferias);
     }
 
@@ -218,11 +218,11 @@ public class FeriasService {
         impedirAutoAprovacao(principal, ferias);
         if (ferias.getStatus() != StatusFerias.PENDENTE) {
             throw BusinessException.conflito("FERIAS_STATUS_INVALIDO",
-                    "Apenas solicitaÃ§Ãµes pendentes podem ser alteradas (status atual: " + ferias.getStatus() + ").");
+                    "Apenas solicitações pendentes podem ser alteradas (status atual: " + ferias.getStatus() + ").");
         }
         if (ferias.getDataInicio().isBefore(LocalDate.now(clock))) {
             throw BusinessException.conflito("PERIODO_JA_INICIADO",
-                    "O perÃ­odo solicitado jÃ¡ comeÃ§ou e nÃ£o pode mais ser aprovado. Rejeite a solicitaÃ§Ã£o.");
+                    "O período solicitado já começou e não pode mais ser aprovado. Rejeite a solicitação.");
         }
         validarLimiteDoSetor(setor, ferias.getDataInicio(), ferias.getDataFim(), ferias.getId());
 
@@ -231,7 +231,7 @@ public class FeriasService {
 
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_APROVADA, ENTIDADE, id, setorId, descrever(ferias));
         publicar(Tipo.APROVADA, ferias, List.of(pessoa(ferias.getUsuario())), decisor.getNome(), null);
-        log.info("FÃ©rias {} APROVADAS por usuÃ¡rio {}", id, principal.id());
+        log.info("Férias {} APROVADAS por usuário {}", id, principal.id());
         return FeriasMapper.toResponse(ferias);
     }
 
@@ -250,7 +250,7 @@ public class FeriasService {
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_REJEITADA, ENTIDADE, id, setorId,
                 descrever(ferias) + " | motivo: " + motivoLimpo);
         publicar(Tipo.REJEITADA, ferias, List.of(pessoa(ferias.getUsuario())), decisor.getNome(), motivoLimpo);
-        log.info("FÃ©rias {} REJEITADAS por usuÃ¡rio {}", id, principal.id());
+        log.info("Férias {} REJEITADAS por usuário {}", id, principal.id());
         return FeriasMapper.toResponse(ferias);
     }
 
@@ -259,14 +259,14 @@ public class FeriasService {
             LocalDate fim) {
         autorizacao.exigirGestaoDoSetor(principal, setorId);
         if (fim.isBefore(inicio)) {
-            throw new BusinessException("A data final nÃ£o pode ser anterior Ã  data inicial.");
+            throw new BusinessException("A data final não pode ser anterior à data inicial.");
         }
         if (ChronoUnit.DAYS.between(inicio, fim) + 1 > MAX_DIAS_CALENDARIO) {
-            throw new BusinessException("O intervalo do calendÃ¡rio deve ter no mÃ¡ximo " + MAX_DIAS_CALENDARIO
+            throw new BusinessException("O intervalo do calendário deve ter no máximo " + MAX_DIAS_CALENDARIO
                     + " dias.");
         }
         Setor setor = setorRepository.findById(setorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + setorId));
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + setorId));
 
         List<SolicitacaoFerias> ferias = feriasRepository.buscarPorSetorEPeriodo(setorId, ATIVAS, inicio, fim);
 
@@ -293,15 +293,15 @@ public class FeriasService {
 
     private void validarPeriodo(LocalDate inicio, LocalDate fim) {
         if (fim.isBefore(inicio)) {
-            throw new BusinessException("A data final nÃ£o pode ser anterior Ã  data inicial.");
+            throw new BusinessException("A data final não pode ser anterior à data inicial.");
         }
         if (inicio.isBefore(LocalDate.now(clock))) {
-            throw new BusinessException("A data de inÃ­cio nÃ£o pode estar no passado.");
+            throw new BusinessException("A data de início não pode estar no passado.");
         }
         long dias = ChronoUnit.DAYS.between(inicio, fim) + 1;
         int max = props.ferias().maxDiasPorSolicitacao();
         if (dias > max) {
-            throw new BusinessException("Cada solicitaÃ§Ã£o pode ter no mÃ¡ximo " + max + " dias (solicitado: " + dias
+            throw new BusinessException("Cada solicitação pode ter no máximo " + max + " dias (solicitado: " + dias
                     + ").");
         }
     }
@@ -309,14 +309,14 @@ public class FeriasService {
     private void validarSobreposicaoDoUsuario(Long usuarioId, LocalDate inicio, LocalDate fim) {
         if (feriasRepository.existeSobreposicaoDoUsuario(usuarioId, ATIVAS, inicio, fim)) {
             throw BusinessException.conflito("PERIODO_SOBREPOSTO",
-                    "VocÃª jÃ¡ possui uma solicitaÃ§Ã£o pendente ou aprovada que se sobrepÃµe a este perÃ­odo.");
+                    "Você já possui uma solicitação pendente ou aprovada que se sobrepõe a este período.");
         }
     }
 
     /**
-     * Garante que o limite simultÃ¢neo do setor nÃ£o Ã© excedido em nenhum dia do perÃ­odo.
-     * SÃ³ fÃ©rias APROVADAS ocupam vaga; pendentes disputam a vaga no momento da aprovaÃ§Ã£o.
-     * Deve ser chamado com o lock do setor jÃ¡ adquirido.
+     * Garante que o limite simultâneo do setor não é excedido em nenhum dia do período.
+     * Só férias APROVADAS ocupam vaga; pendentes disputam a vaga no momento da aprovação.
+     * Deve ser chamado com o lock do setor já adquirido.
      */
     private void validarLimiteDoSetor(Setor setor, LocalDate inicio, LocalDate fim, Long ignorarSolicitacaoId) {
         List<Periodo> aprovadas = feriasRepository
@@ -328,7 +328,7 @@ public class FeriasService {
         OcupacaoCalculator.primeiroDiaSemVaga(inicio, fim, aprovadas, setor.getLimiteSimultaneo())
                 .ifPresent(dia -> {
                     throw BusinessException.conflito("LIMITE_SETOR_ATINGIDO", String.format(
-                            "O limite de %d pessoa(s) em fÃ©rias simultÃ¢neas do setor %s foi atingido em %s.",
+                            "O limite de %d pessoa(s) em férias simultâneas do setor %s foi atingido em %s.",
                             setor.getLimiteSimultaneo(), setor.getNome(), dia.format(DATA_BR)));
                 });
     }
@@ -336,14 +336,14 @@ public class FeriasService {
     private void impedirAutoAprovacao(UsuarioPrincipal principal, SolicitacaoFerias ferias) {
         if (ferias.getUsuario().getId().equals(principal.id())) {
             throw BusinessException.conflito("AUTO_APROVACAO",
-                    "VocÃª nÃ£o pode decidir sobre a sua prÃ³pria solicitaÃ§Ã£o. PeÃ§a a outro responsÃ¡vel.");
+                    "Você não pode decidir sobre a sua própria solicitação. Peça a outro responsável.");
         }
     }
 
     private Setor travarSetor(Long setorId) {
         Setor setor = setorRepository.findByIdWithLock(setorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Setor nÃ£o encontrado com ID: " + setorId));
-        // Com o lock jÃ¡ em mÃ£os, relÃª a linha: se o setor tivesse entrado no contexto de persistÃªncia antes do
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + setorId));
+        // Com o lock já em mãos, relê a linha: se o setor tivesse entrado no contexto de persistência antes do
         // lock, o limite poderia estar desatualizado. Custa um SELECT por PK e elimina essa classe de bug.
         entityManager.refresh(setor);
         return setor;
@@ -351,26 +351,26 @@ public class FeriasService {
 
     private Long setorIdDe(Usuario usuario) {
         if (usuario.getSetor() == null) {
-            throw new BusinessException("VocÃª nÃ£o estÃ¡ vinculado a nenhum setor. Procure o RH.");
+            throw new BusinessException("Você não está vinculado a nenhum setor. Procure o RH.");
         }
-        return usuario.getSetor().getId(); // id do proxy lazy: nÃ£o inicializa (nem carrega) o Setor
+        return usuario.getSetor().getId(); // id do proxy lazy: não inicializa (nem carrega) o Setor
     }
 
     private Long setorIdDaSolicitacao(Long id) {
         return feriasRepository.findSetorIdById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("SolicitaÃ§Ã£o nÃ£o encontrada com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Solicitação não encontrada com ID: " + id));
     }
 
     private SolicitacaoFerias carregarSolicitacao(Long id) {
         return feriasRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("SolicitaÃ§Ã£o nÃ£o encontrada com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Solicitação não encontrada com ID: " + id));
     }
 
     private Usuario carregarUsuario(Long id) {
         Usuario usuario = usuarioRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("UsuÃ¡rio nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado com ID: " + id));
         if (!Boolean.TRUE.equals(usuario.getAtivo())) {
-            throw new BusinessException("UsuÃ¡rio inativo.");
+            throw new BusinessException("Usuário inativo.");
         }
         return usuario;
     }

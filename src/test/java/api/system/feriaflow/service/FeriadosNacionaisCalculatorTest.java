@@ -37,7 +37,7 @@ class FeriadosNacionaisCalculatorTest {
     }
 
     @Test
-    void consciÃªnciaNegraSoEFeriadoNacionalAPartirDe2024() {
+    void consciênciaNegraSoEFeriadoNacionalAPartirDe2024() {
         assertThat(FeriadosNacionaisCalculator.doAno(2023)).hasSize(12);
         assertThat(FeriadosNacionaisCalculator.doAno(2024)).hasSize(13);
     }

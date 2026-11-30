@@ -10,11 +10,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Regras da CLT (art. 130 a 134) em funÃ§Ãµes puras, sem banco nem Spring: fÃ¡ceis de testar.
+ * Regras da CLT (art. 130 a 134) em funções puras, sem banco nem Spring: fáceis de testar.
  *
- * - Direito: 30 dias corridos a cada perÃ­odo aquisitivo de 12 meses completos (a partir da admissÃ£o).
- * - Fracionamento: atÃ© 3 perÃ­odos; um deles com no mÃ­nimo 14 dias e nenhum com menos de 5.
- * - Vedado iniciar as fÃ©rias nos 2 dias que antecedem feriado ou dia de repouso (aqui: sÃ¡bado/domingo).
+ * - Direito: 30 dias corridos a cada período aquisitivo de 12 meses completos (a partir da admissão).
+ * - Fracionamento: até 3 períodos; um deles com no mínimo 14 dias e nenhum com menos de 5.
+ * - Vedado iniciar as férias nos 2 dias que antecedem feriado ou dia de repouso (aqui: sábado/domingo).
  */
 public final class RegrasClt {
 
@@ -26,7 +26,7 @@ public final class RegrasClt {
     private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public record PeriodoAquisitivo(LocalDate inicio, LocalDate fim) {
-        /** Fim do perÃ­odo concessivo: as fÃ©rias devem ser concedidas atÃ© 12 meses apÃ³s o tÃ©rmino do aquisitivo. */
+        /** Fim do período concessivo: as férias devem ser concedidas até 12 meses após o término do aquisitivo. */
         public LocalDate concessivoFim() {
             return fim.plusYears(1);
         }
@@ -39,8 +39,8 @@ public final class RegrasClt {
     }
 
     /**
-     * PerÃ­odos aquisitivos jÃ¡ COMPLETOS antes de {@code referencia} (tÃ©rmino estritamente anterior Ã  data).
-     * AdmissÃ£o em 10/03/2024 â†’ 1Âº perÃ­odo 10/03/2024â€“09/03/2025, completo para quem inicia fÃ©rias em 10/03/2025.
+     * Períodos aquisitivos já COMPLETOS antes de {@code referencia} (término estritamente anterior à data).
+     * Admissão em 10/03/2024 → 1º período 10/03/2024–09/03/2025, completo para quem inicia férias em 10/03/2025.
      */
     public static List<PeriodoAquisitivo> periodosCompletos(LocalDate admissao, LocalDate referencia) {
         List<PeriodoAquisitivo> periodos = new ArrayList<>();
@@ -55,12 +55,12 @@ public final class RegrasClt {
         return periodos;
     }
 
-    /** Primeira data em que o colaborador pode iniciar fÃ©rias (12 meses apÃ³s a admissÃ£o). */
+    /** Primeira data em que o colaborador pode iniciar férias (12 meses após a admissão). */
     public static LocalDate primeiraDataPermitida(LocalDate admissao) {
         return admissao.plusYears(1);
     }
 
-    /** Primeiro perÃ­odo, na ordem cronolÃ³gica, em que o pedido cabe no saldo restante. */
+    /** Primeiro período, na ordem cronológica, em que o pedido cabe no saldo restante. */
     public static Optional<PeriodoAquisitivo> primeiroComSaldo(List<PeriodoAquisitivo> completos,
             Map<LocalDate, Integer> usadoPorPeriodo, int dias) {
         for (PeriodoAquisitivo p : completos) {
@@ -73,38 +73,38 @@ public final class RegrasClt {
     }
 
     /**
-     * Valida o novo perÃ­odo ({@code novoDias}) contra os jÃ¡ solicitados no mesmo perÃ­odo aquisitivo.
-     * Garante tambÃ©m que ainda seja POSSÃVEL cumprir a regra do perÃ­odo de 14 dias com o saldo que restar.
+     * Valida o novo período ({@code novoDias}) contra os já solicitados no mesmo período aquisitivo.
+     * Garante também que ainda seja POSSÍVEL cumprir a regra do período de 14 dias com o saldo que restar.
      */
     public static Optional<Violacao> validarFracionamento(List<Integer> existentes, int novoDias) {
         if (novoDias < MIN_DIAS_FRACAO) {
             return Optional.of(new Violacao("FRACAO_MINIMA",
-                    "Nenhum perÃ­odo de fÃ©rias pode ter menos de " + MIN_DIAS_FRACAO + " dias."));
+                    "Nenhum período de férias pode ter menos de " + MIN_DIAS_FRACAO + " dias."));
         }
         int quantidade = existentes.size() + 1;
         if (quantidade > MAX_FRACOES) {
             return Optional.of(new Violacao("FRACOES_EXCEDIDAS",
-                    "As fÃ©rias de um perÃ­odo aquisitivo podem ser divididas em no mÃ¡ximo " + MAX_FRACOES
-                            + " perÃ­odos."));
+                    "As férias de um período aquisitivo podem ser divididas em no máximo " + MAX_FRACOES
+                            + " períodos."));
         }
         int total = existentes.stream().mapToInt(Integer::intValue).sum() + novoDias;
         if (total > DIAS_POR_PERIODO) {
             return Optional.of(new Violacao("SALDO_INSUFICIENTE",
-                    "O total de fÃ©rias do perÃ­odo aquisitivo nÃ£o pode passar de " + DIAS_POR_PERIODO + " dias."));
+                    "O total de férias do período aquisitivo não pode passar de " + DIAS_POR_PERIODO + " dias."));
         }
         boolean temLonga = novoDias >= MIN_DIAS_FRACAO_LONGA
                 || existentes.stream().anyMatch(d -> d >= MIN_DIAS_FRACAO_LONGA);
         int restante = DIAS_POR_PERIODO - total;
         if (!temLonga && (quantidade >= MAX_FRACOES || restante < MIN_DIAS_FRACAO_LONGA)) {
             return Optional.of(new Violacao("PERIODO_MINIMO_14",
-                    "Um dos perÃ­odos precisa ter ao menos " + MIN_DIAS_FRACAO_LONGA
+                    "Um dos períodos precisa ter ao menos " + MIN_DIAS_FRACAO_LONGA
                             + " dias. Com este pedido, o saldo restante (" + restante
-                            + " dias) nÃ£o permitiria cumprir essa regra."));
+                            + " dias) não permitiria cumprir essa regra."));
         }
         return Optional.empty();
     }
 
-    /** Bloqueia inÃ­cio de fÃ©rias em sÃ¡bado/domingo/feriado ou nos 2 dias que os antecedem. */
+    /** Bloqueia início de férias em sábado/domingo/feriado ou nos 2 dias que os antecedem. */
     public static Optional<Violacao> validarInicio(LocalDate inicio, Set<LocalDate> feriados) {
         for (int k = 0; k <= 2; k++) {
             LocalDate d = inicio.plusDays(k);
@@ -113,9 +113,9 @@ public final class RegrasClt {
             if (feriado || fimDeSemana) {
                 String motivo = feriado ? "feriado" : "fim de semana";
                 String mensagem = k == 0
-                        ? "As fÃ©rias nÃ£o podem comeÃ§ar em " + motivo + " (" + d.format(DATA_BR) + ")."
-                        : "As fÃ©rias nÃ£o podem comeÃ§ar nos 2 dias que antecedem " + motivo + " ("
-                                + d.format(DATA_BR) + "). Escolha outra data de inÃ­cio.";
+                        ? "As férias não podem começar em " + motivo + " (" + d.format(DATA_BR) + ")."
+                        : "As férias não podem começar nos 2 dias que antecedem " + motivo + " ("
+                                + d.format(DATA_BR) + "). Escolha outra data de início.";
                 return Optional.of(new Violacao("INICIO_VEDADO", mensagem));
             }
         }

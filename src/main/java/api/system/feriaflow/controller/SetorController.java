@@ -92,7 +92,7 @@ public class SetorController {
         return ResponseEntity.ok(setorService.listarMeus(usuario));
     }
 
-    /** Setores que o usuÃ¡rio gere (gestor ou substituto vigente). O front usa para exibir a Ã¡rea de gestÃ£o. */
+    /** Setores que o usuário gere (gestor ou substituto vigente). O front usa para exibir a área de gestão. */
     @GetMapping("/geridos")
     public ResponseEntity<List<SetorResponseDTO>> geridos(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         return ResponseEntity.ok(setorService.listarGeridos(usuario));
@@ -121,7 +121,7 @@ public class SetorController {
         return ResponseEntity.ok(feriasService.calendarioDoSetor(usuario, id, inicio, fim));
     }
 
-    /** FÃ©rias aprovadas da equipe em .ics, para bloquear a agenda no Google Calendar/Outlook. */
+    /** Férias aprovadas da equipe em .ics, para bloquear a agenda no Google Calendar/Outlook. */
     @GetMapping("/{id}/calendario.ics")
     public ResponseEntity<byte[]> calendarioIcs(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @PathVariable Long id,

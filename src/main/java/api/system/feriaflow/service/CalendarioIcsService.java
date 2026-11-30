@@ -16,7 +16,7 @@ import api.system.feriaflow.model.enums.StatusFerias;
 import api.system.feriaflow.repository.SolicitacaoFeriasRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 
-/** Exporta fÃ©rias APROVADAS como .ics para bloquear a agenda no Google Calendar, Outlook ou Apple Calendar. */
+/** Exporta férias APROVADAS como .ics para bloquear a agenda no Google Calendar, Outlook ou Apple Calendar. */
 @Service
 public class CalendarioIcsService {
 
@@ -39,22 +39,22 @@ public class CalendarioIcsService {
     @Transactional(readOnly = true)
     public Arquivo deUmPedido(UsuarioPrincipal usuario, Long feriasId) {
         SolicitacaoFerias f = feriasRepository.findDetalhadaById(feriasId)
-                .orElseThrow(() -> new ResourceNotFoundException("SolicitaÃ§Ã£o nÃ£o encontrada com ID: " + feriasId));
+                .orElseThrow(() -> new ResourceNotFoundException("Solicitação não encontrada com ID: " + feriasId));
         boolean dono = f.getUsuario().getId().equals(usuario.id());
         if (!dono && !autorizacao.podeGerirSetor(usuario, f.getSetor().getId())) {
-            throw new ResourceNotFoundException("SolicitaÃ§Ã£o nÃ£o encontrada com ID: " + feriasId);
+            throw new ResourceNotFoundException("Solicitação não encontrada com ID: " + feriasId);
         }
         if (f.getStatus() != StatusFerias.APROVADA) {
             throw BusinessException.conflito("FERIAS_NAO_APROVADA",
-                    "SÃ³ Ã© possÃ­vel exportar para o calendÃ¡rio fÃ©rias jÃ¡ aprovadas.");
+                    "Só é possível exportar para o calendário férias já aprovadas.");
         }
-        return montar("ferias-" + feriasId + ".ics", "FÃ©rias - " + f.getUsuario().getNome(),
+        return montar("ferias-" + feriasId + ".ics", "Férias - " + f.getUsuario().getNome(),
                 List.of(f), !dono);
     }
 
     @Transactional(readOnly = true)
     public Arquivo minhasFerias(UsuarioPrincipal usuario) {
-        return montar("minhas-ferias.ics", "Minhas fÃ©rias",
+        return montar("minhas-ferias.ics", "Minhas férias",
                 feriasRepository.aprovadasDoUsuario(usuario.id()), false);
     }
 
@@ -62,18 +62,18 @@ public class CalendarioIcsService {
     public Arquivo doSetor(UsuarioPrincipal usuario, Long setorId, LocalDate inicio, LocalDate fim) {
         autorizacao.exigirGestaoDoSetor(usuario, setorId);
         if (fim.isBefore(inicio)) {
-            throw new BusinessException("A data final nÃ£o pode ser anterior Ã  data inicial.");
+            throw new BusinessException("A data final não pode ser anterior à data inicial.");
         }
         List<SolicitacaoFerias> lista = feriasRepository.aprovadasDoSetorNoPeriodo(setorId, inicio, fim);
         String setor = lista.isEmpty() ? "Setor " + setorId : lista.get(0).getSetor().getNome();
-        return montar("ferias-setor-" + setorId + ".ics", "FÃ©rias da equipe - " + setor, lista, true);
+        return montar("ferias-setor-" + setorId + ".ics", "Férias da equipe - " + setor, lista, true);
     }
 
     private Arquivo montar(String nomeArquivo, String nomeCalendario, List<SolicitacaoFerias> lista,
             boolean comNomeNoResumo) {
         List<IcsBuilder.Evento> eventos = lista.stream().map(f -> new IcsBuilder.Evento(
                 "ferias-" + f.getId() + "@feriaflow",
-                comNomeNoResumo ? "FÃ©rias - " + f.getUsuario().getNome() : "FÃ©rias",
+                comNomeNoResumo ? "Férias - " + f.getUsuario().getNome() : "Férias",
                 "Setor: " + f.getSetor().getNome()
                         + (f.getDecididoPor() != null ? ". Aprovadas por " + f.getDecididoPor().getNome()
                                 + (f.getDecididoEm() != null ? " em " + f.getDecididoEm().format(DATA_BR) : "")

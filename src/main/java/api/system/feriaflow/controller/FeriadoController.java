@@ -1,5 +1,6 @@
 package api.system.feriaflow.controller;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -27,15 +28,17 @@ import jakarta.validation.Valid;
 public class FeriadoController {
 
     private final FeriadoService feriadoService;
+    private final Clock clock;
 
-    public FeriadoController(FeriadoService feriadoService) {
+    public FeriadoController(FeriadoService feriadoService, Clock clock) {
         this.feriadoService = feriadoService;
+        this.clock = clock;
     }
 
-    /** Feriados nacionais + locais do ano (padrÃ£o: ano corrente). Qualquer usuÃ¡rio autenticado. */
+    /** Feriados nacionais + locais do ano (padrão: ano corrente). Qualquer usuário autenticado. */
     @GetMapping
     public ResponseEntity<List<FeriadoResponseDTO>> listar(@RequestParam(required = false) Integer ano) {
-        int alvo = ano != null ? ano : LocalDate.now().getYear();
+        int alvo = ano != null ? ano : LocalDate.now(clock).getYear();
         if (alvo < 2000 || alvo > 2100) {
             throw new api.system.feriaflow.exception.BusinessException("Informe um ano entre 2000 e 2100.");
         }

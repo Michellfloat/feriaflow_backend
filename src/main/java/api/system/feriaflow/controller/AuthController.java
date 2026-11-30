@@ -33,7 +33,7 @@ public class AuthController {
         this.authService = authService;
     }
 
-    /** PÃºblico: o front decide se mostra o link "Criar conta". */
+    /** Público: o front decide se mostra o link "Criar conta". */
     @GetMapping("/config")
     public ResponseEntity<AuthConfigResponseDTO> config() {
         return ResponseEntity.ok(authService.config());

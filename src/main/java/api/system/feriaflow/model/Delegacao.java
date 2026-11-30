@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
-/** DelegaÃ§Ã£o temporÃ¡ria do poder de aprovar/rejeitar fÃ©rias de um setor. */
+/** Delegação temporária do poder de aprovar/rejeitar férias de um setor. */
 @Entity
 @Table(name = "delegacoes")
 @Getter
@@ -29,7 +29,7 @@ public class Delegacao extends BaseEntity {
     @JoinColumn(name = "setor_id", nullable = false)
     private Setor setor;
 
-    /** Gestor do setor no momento da concessÃ£o. A delegaÃ§Ã£o perde efeito se o gestor do setor mudar. */
+    /** Gestor do setor no momento da concessão. A delegação perde efeito se o gestor do setor mudar. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "gestor_id", nullable = false)
     private Usuario gestor;

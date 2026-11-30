@@ -19,7 +19,7 @@ import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.DelegacaoService;
 import jakarta.validation.Valid;
 
-/** DelegaÃ§Ã£o do poder de aprovaÃ§Ã£o (substituto). A autorizaÃ§Ã£o por setor Ã© feita no service. */
+/** Delegação do poder de aprovação (substituto). A autorização por setor é feita no service. */
 @RestController
 @RequestMapping("/api/delegacoes")
 public class DelegacaoController {

@@ -48,7 +48,7 @@ public class RelatorioService {
     public List<LinhaRelatorioFeriasDTO> linhas(UsuarioPrincipal usuario, int ano, int mes, Long setorId) {
         YearMonth ym = validarMes(ano, mes);
         if (setorId == null && !usuario.isAdmin()) {
-            throw new AccessDeniedException("RelatÃ³rio geral Ã© restrito ao ADMIN");
+            throw new AccessDeniedException("Relatório geral é restrito ao ADMIN");
         }
         if (setorId != null) {
             autorizacao.exigirGestaoDoSetor(usuario, setorId);
@@ -65,7 +65,7 @@ public class RelatorioService {
     public Arquivo gerar(UsuarioPrincipal usuario, int ano, int mes, Long setorId, Formato formato) {
         List<LinhaRelatorioFeriasDTO> linhas = linhas(usuario, ano, mes, setorId);
         String periodo = String.format(Locale.ROOT, "%02d/%d", mes, ano);
-        String titulo = "FeriaFlow - FÃ©rias aprovadas em " + periodo
+        String titulo = "FeriaFlow - Férias aprovadas em " + periodo
                 + (setorId != null && !linhas.isEmpty() ? " - " + linhas.get(0).setor() : "");
         byte[] bytes = formato == Formato.PDF ? RelatorioExporter.pdf(titulo, linhas)
                 : RelatorioExporter.xlsx(titulo, linhas);
@@ -75,7 +75,7 @@ public class RelatorioService {
 
     private YearMonth validarMes(int ano, int mes) {
         if (mes < 1 || mes > 12 || ano < 2000 || ano > 2100) {
-            throw new BusinessException("Informe um mÃªs (1-12) e um ano (2000-2100) vÃ¡lidos.");
+            throw new BusinessException("Informe um mês (1-12) e um ano (2000-2100) válidos.");
         }
         return YearMonth.of(ano, mes);
     }

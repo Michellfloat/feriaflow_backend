@@ -41,9 +41,9 @@ public class RegrasCltService {
     }
 
     /**
-     * Valida o pedido e devolve o inÃ­cio do perÃ­odo aquisitivo em que os dias serÃ£o debitados
-     * (nulo quando a validaÃ§Ã£o CLT estÃ¡ desligada). Chamar com o lock do setor jÃ¡ adquirido, para que
-     * pedidos simultÃ¢neos do mesmo colaborador nÃ£o furem o saldo.
+     * Valida o pedido e devolve o início do período aquisitivo em que os dias serão debitados
+     * (nulo quando a validação CLT está desligada). Chamar com o lock do setor já adquirido, para que
+     * pedidos simultâneos do mesmo colaborador não furem o saldo.
      *
      * @param feriadosProximos feriados de [inicio, inicio+2], consultados ANTES do lock.
      */
@@ -55,14 +55,14 @@ public class RegrasCltService {
         LocalDate admissao = usuario.getDataAdmissao();
         if (admissao == null) {
             throw BusinessException.conflito("DATA_ADMISSAO_AUSENTE",
-                    "Sua data de admissÃ£o nÃ£o estÃ¡ cadastrada. Procure o RH para poder solicitar fÃ©rias.");
+                    "Sua data de admissão não está cadastrada. Procure o RH para poder solicitar férias.");
         }
         int dias = (int) (ChronoUnit.DAYS.between(inicio, fim) + 1);
 
         List<PeriodoAquisitivo> completos = RegrasClt.periodosCompletos(admissao, inicio);
         if (completos.isEmpty()) {
             throw BusinessException.conflito("PERIODO_AQUISITIVO_INCOMPLETO",
-                    "VocÃª ainda nÃ£o completou 12 meses de trabalho. As fÃ©rias sÃ³ podem comeÃ§ar a partir de "
+                    "Você ainda não completou 12 meses de trabalho. As férias só podem começar a partir de "
                             + RegrasClt.primeiraDataPermitida(admissao).format(DATA_BR) + ".");
         }
 
@@ -75,8 +75,8 @@ public class RegrasCltService {
                     int maiorSaldo = completos.stream()
                             .mapToInt(p -> RegrasClt.DIAS_POR_PERIODO - usadoPorPeriodo.getOrDefault(p.inicio(), 0))
                             .max().orElse(0);
-                    return BusinessException.conflito("SALDO_INSUFICIENTE", "Saldo insuficiente: vocÃª solicitou "
-                            + dias + " dia(s), mas o maior saldo disponÃ­vel em um perÃ­odo aquisitivo Ã© de "
+                    return BusinessException.conflito("SALDO_INSUFICIENTE", "Saldo insuficiente: você solicitou "
+                            + dias + " dia(s), mas o maior saldo disponível em um período aquisitivo é de "
                             + maiorSaldo + " dia(s).");
                 });
 
@@ -100,7 +100,7 @@ public class RegrasCltService {
         if (admissao == null) {
             return new SaldoFeriasResponseDTO(true, null, referencia, null, List.of());
         }
-        // "completo na data" = tÃ©rmino atÃ© a vÃ©spera da referÃªncia
+        // "completo na data" = término até a véspera da referência
         List<PeriodoAquisitivo> completos = RegrasClt.periodosCompletos(admissao, referencia.plusDays(1));
 
         Map<LocalDate, int[]> acumulado = new HashMap<>(); // [aprovados, pendentes, fracoes]

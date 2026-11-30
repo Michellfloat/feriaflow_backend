@@ -16,8 +16,8 @@ import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Pessoa;
 
 /**
  * Monta a mensagem e entrega por todos os canais habilitados.
- * Roda APÃ“S o commit e em outra thread: sÃ³ notifica o que de fato foi gravado e uma falha de e-mail/webhook
- * jamais desfaz ou atrasa a aÃ§Ã£o do usuÃ¡rio.
+ * Roda APÓS o commit e em outra thread: só notifica o que de fato foi gravado e uma falha de e-mail/webhook
+ * jamais desfaz ou atrasa a ação do usuário.
  */
 @Service
 public class NotificacaoService {
@@ -39,7 +39,7 @@ public class NotificacaoService {
         notificar(evento);
     }
 
-    /** Separado do listener para ser testÃ¡vel sem transaÃ§Ã£o/assincronia. */
+    /** Separado do listener para ser testável sem transação/assincronia. */
     public void notificar(FeriasNotificacaoEvento evento) {
         if (!props.notificacoes().habilitado() || evento.destinatarios().isEmpty()) {
             return;
@@ -63,16 +63,16 @@ public class NotificacaoService {
         List<Pessoa> para = e.destinatarios();
         return switch (e.tipo()) {
             case NOVA_SOLICITACAO -> new Mensagem(para,
-                    "Nova solicitaÃ§Ã£o de fÃ©rias: " + e.colaboradorNome(),
-                    e.colaboradorNome() + " (" + e.setorNome() + ") solicitou fÃ©rias de " + periodo
+                    "Nova solicitação de férias: " + e.colaboradorNome(),
+                    e.colaboradorNome() + " (" + e.setorNome() + ") solicitou férias de " + periodo
                             + ".\nAprove ou rejeite em: " + base + "/gestor/aprovacoes");
             case APROVADA -> new Mensagem(para,
-                    "Suas fÃ©rias foram aprovadas",
-                    "Suas fÃ©rias de " + periodo + " foram aprovadas por " + e.decididoPorNome()
+                    "Suas férias foram aprovadas",
+                    "Suas férias de " + periodo + " foram aprovadas por " + e.decididoPorNome()
                             + ".\nDetalhes em: " + base + "/minhas-ferias");
             case REJEITADA -> new Mensagem(para,
-                    "Sua solicitaÃ§Ã£o de fÃ©rias foi rejeitada",
-                    "Sua solicitaÃ§Ã£o de " + periodo + " foi rejeitada por " + e.decididoPorNome()
+                    "Sua solicitação de férias foi rejeitada",
+                    "Sua solicitação de " + periodo + " foi rejeitada por " + e.decididoPorNome()
                             + ".\nMotivo: " + e.motivo() + "\nDetalhes em: " + base + "/minhas-ferias");
         };
     }

@@ -22,8 +22,8 @@ import api.system.feriaflow.security.UsuarioPrincipal;
 import jakarta.persistence.criteria.Predicate;
 
 /**
- * Registra aÃ§Ãµes relevantes. {@link #registrar} participa da transaÃ§Ã£o de quem chama: ou a aÃ§Ã£o e o seu registro
- * sÃ£o gravados juntos, ou nenhum dos dois.
+ * Registra ações relevantes. {@link #registrar} participa da transação de quem chama: ou a ação e o seu registro
+ * são gravados juntos, ou nenhum dos dois.
  */
 @Service
 public class AuditoriaService {
@@ -38,7 +38,7 @@ public class AuditoriaService {
         this.clock = clock;
     }
 
-    /** {@code ator} nulo = aÃ§Ã£o do prÃ³prio sistema (ex.: cadastro pÃºblico ainda sem autenticaÃ§Ã£o). */
+    /** {@code ator} nulo = ação do próprio sistema (ex.: cadastro público ainda sem autenticação). */
     @Transactional
     public void registrar(UsuarioPrincipal ator, AcaoAuditoria acao, String entidade, Long entidadeId, Long setorId,
             String detalhes) {

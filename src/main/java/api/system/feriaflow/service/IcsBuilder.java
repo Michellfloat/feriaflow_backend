@@ -6,7 +6,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** Gera arquivos iCalendar (RFC 5545) com eventos de dia inteiro, importÃ¡veis no Google Calendar/Outlook/Apple. */
+/** Gera arquivos iCalendar (RFC 5545) com eventos de dia inteiro, importáveis no Google Calendar/Outlook/Apple. */
 public final class IcsBuilder {
 
     public record Evento(String uid, String resumo, String descricao, java.time.LocalDate inicio,
@@ -34,7 +34,7 @@ public final class IcsBuilder {
             linha(sb, "UID:" + e.uid());
             linha(sb, "DTSTAMP:" + DATA_HORA_UTC.format(agora));
             linha(sb, "DTSTART;VALUE=DATE:" + DATA.format(e.inicio()));
-            // Em eventos de dia inteiro o DTEND Ã© EXCLUSIVO: o Ãºltimo dia de fÃ©rias + 1
+            // Em eventos de dia inteiro o DTEND é EXCLUSIVO: o último dia de férias + 1
             linha(sb, "DTEND;VALUE=DATE:" + DATA.format(e.fimInclusivo().plusDays(1)));
             linha(sb, "SUMMARY:" + escapar(e.resumo()));
             if (e.descricao() != null && !e.descricao().isBlank()) {
@@ -53,7 +53,7 @@ public final class IcsBuilder {
                 .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n");
     }
 
-    /** Linhas de conteÃºdo nÃ£o podem passar de 75 octetos: o excedente continua na linha seguinte iniciada por espaÃ§o. */
+    /** Linhas de conteúdo não podem passar de 75 octetos: o excedente continua na linha seguinte iniciada por espaço. */
     private static void linha(StringBuilder sb, String conteudo) {
         int octetos = 0;
         int limite = 75;

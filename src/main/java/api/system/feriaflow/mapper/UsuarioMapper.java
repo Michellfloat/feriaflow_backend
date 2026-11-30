@@ -8,7 +8,7 @@ public final class UsuarioMapper {
     private UsuarioMapper() {
     }
 
-    /** Sem foto (listagens). Requer o setor jÃ¡ carregado (fetch join/entity graph) ou sessÃ£o aberta. */
+    /** Sem foto (listagens). Requer o setor já carregado (fetch join/entity graph) ou sessão aberta. */
     public static UsuarioResponseDTO toResponse(Usuario u) {
         return montar(u, false);
     }

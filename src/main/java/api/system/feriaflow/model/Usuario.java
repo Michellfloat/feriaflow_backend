@@ -48,11 +48,11 @@ public class Usuario extends BaseEntity {
     @Builder.Default
     private Boolean ativo = true;
 
-    /** InÃ­cio do vÃ­nculo: base do cÃ¡lculo dos perÃ­odos aquisitivos (CLT). */
+    /** Início do vínculo: base do cálculo dos períodos aquisitivos (CLT). */
     @Column(name = "data_admissao")
     private LocalDate dataAdmissao;
 
-    /** Foto de perfil opcional, como data URI (png/jpeg/webp), jÃ¡ reduzida pelo front. */
+    /** Foto de perfil opcional, como data URI (png/jpeg/webp), já reduzida pelo front. */
     @Column(columnDefinition = "TEXT")
     private String foto;
 }

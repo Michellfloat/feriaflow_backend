@@ -27,8 +27,8 @@ import api.system.feriaflow.security.UsuarioPrincipal;
 /**
  * Feriados = nacionais (BrasilAPI, com cache no banco; plano B calculado localmente) + locais cadastrados pelo ADMIN.
  *
- * A consulta externa Ã© feita sob demanda, por ano, e sÃ³ uma vez (depois fica no banco). Chame {@code datasEntre}
- * ANTES de adquirir o lock do setor, para nÃ£o segurar lock durante uma chamada de rede.
+ * A consulta externa é feita sob demanda, por ano, e só uma vez (depois fica no banco). Chame {@code datasEntre}
+ * ANTES de adquirir o lock do setor, para não segurar lock durante uma chamada de rede.
  */
 @Service
 public class FeriadoService {
@@ -74,7 +74,7 @@ public class FeriadoService {
     public FeriadoResponseDTO criarLocal(UsuarioPrincipal ator, FeriadoRequestDTO dto) {
         String nome = dto.nome().trim();
         if (repository.existsByDataAndNomeIgnoreCaseAndOrigem(dto.data(), nome, OrigemFeriado.LOCAL)) {
-            throw BusinessException.conflito("FERIADO_DUPLICADO", "Este feriado jÃ¡ estÃ¡ cadastrado.");
+            throw BusinessException.conflito("FERIADO_DUPLICADO", "Este feriado já está cadastrado.");
         }
         Feriado salvo = repository.save(Feriado.builder().data(dto.data()).nome(nome)
                 .origem(OrigemFeriado.LOCAL).recorrente(dto.recorrente()).build());
@@ -86,9 +86,9 @@ public class FeriadoService {
     @Transactional
     public void removerLocal(UsuarioPrincipal ator, Long id) {
         Feriado feriado = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Feriado nÃ£o encontrado com ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Feriado não encontrado com ID: " + id));
         if (feriado.getOrigem() != OrigemFeriado.LOCAL) {
-            throw new BusinessException("Feriados nacionais nÃ£o podem ser removidos.");
+            throw new BusinessException("Feriados nacionais não podem ser removidos.");
         }
         repository.delete(feriado);
         auditoria.registrar(ator, AcaoAuditoria.FERIADO_REMOVIDO, "Feriado", id, null,
@@ -122,7 +122,7 @@ public class FeriadoService {
         if (!salvos.isEmpty()) {
             return salvos.stream().map(f -> paraDto(f, f.getData())).toList();
         }
-        // Plano B: API desligada/fora do ar. NÃ£o persiste, para tentar a API de novo na prÃ³xima vez.
+        // Plano B: API desligada/fora do ar. Não persiste, para tentar a API de novo na próxima vez.
         return FeriadosNacionaisCalculator.doAno(ano).stream()
                 .map(f -> new FeriadoResponseDTO(null, f.data(), f.nome(), OrigemFeriado.NACIONAL, false))
                 .toList();
@@ -138,7 +138,7 @@ public class FeriadoService {
                 persistencia.salvarNacionais(externos);
             }
         } catch (Exception e) {
-            log.warn("NÃ£o foi possÃ­vel obter os feriados de {} na BrasilAPI ({}). Usando cÃ¡lculo local.", ano,
+            log.warn("Não foi possível obter os feriados de {} na BrasilAPI ({}). Usando cálculo local.", ano,
                     e.getMessage());
         }
     }

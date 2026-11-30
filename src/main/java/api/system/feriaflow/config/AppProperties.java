@@ -61,7 +61,7 @@ public record AppProperties(
         }
     }
 
-    /** Valores padrÃ£o (Ãºtil em testes). */
+    /** Valores padrão (útil em testes). */
     public static AppProperties padrao() {
         return new AppProperties(
                 new Jwt("x".repeat(32), 60, "feriaflow-api"),

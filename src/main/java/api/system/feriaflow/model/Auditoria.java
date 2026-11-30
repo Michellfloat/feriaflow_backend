@@ -17,7 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Registro imutÃ¡vel de uma aÃ§Ã£o relevante. NÃ£o estende BaseEntity: nunca Ã© atualizado. */
+/** Registro imutável de uma ação relevante. Não estende BaseEntity: nunca é atualizado. */
 @Entity
 @Table(name = "auditoria")
 @Getter

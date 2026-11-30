@@ -30,6 +30,6 @@ public record UsuarioCreateRequestDTO(
 
         Long setorId,
 
-        @PastOrPresent(message = "A data de admissÃ£o nÃ£o pode ser futura")
+        @PastOrPresent(message = "A data de admissão não pode ser futura")
         LocalDate dataAdmissao) {
 }

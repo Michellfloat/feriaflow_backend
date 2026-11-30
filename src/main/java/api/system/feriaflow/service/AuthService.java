@@ -41,7 +41,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AppProperties props;
     private final AuditoriaService auditoria;
-    /** Usado para gastar o mesmo tempo de BCrypt quando o e-mail nÃ£o existe (evita enumeraÃ§Ã£o por timing). */
+    /** Usado para gastar o mesmo tempo de BCrypt quando o e-mail não existe (evita enumeração por timing). */
     private final String hashFalso;
 
     public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
@@ -65,31 +65,31 @@ public class AuthService {
         String hash = usuario != null ? usuario.getSenhaHash() : hashFalso;
         boolean senhaConfere = passwordEncoder.matches(dto.senha(), hash);
 
-        // Mesma mensagem para e-mail inexistente, senha errada e usuÃ¡rio inativo.
+        // Mesma mensagem para e-mail inexistente, senha errada e usuário inativo.
         if (usuario == null || !senhaConfere || !Boolean.TRUE.equals(usuario.getAtivo())) {
             log.warn("Falha de login para o e-mail informado");
-            throw new BadCredentialsException("E-mail ou senha invÃ¡lidos.");
+            throw new BadCredentialsException("E-mail ou senha inválidos.");
         }
         return respostaDeLogin(usuario);
     }
 
     /**
-     * Cadastro pÃºblico. Cria SEMPRE um COLABORADOR sem setor e sem data de admissÃ£o: nÃ£o consegue solicitar fÃ©rias
-     * atÃ© o RH vinculÃ¡-lo a um setor, de modo que o auto-cadastro nÃ£o concede nenhum acesso a dados de terceiros.
+     * Cadastro público. Cria SEMPRE um COLABORADOR sem setor e sem data de admissão: não consegue solicitar férias
+     * até o RH vinculá-lo a um setor, de modo que o auto-cadastro não concede nenhum acesso a dados de terceiros.
      */
     @Transactional
     public LoginResponseDTO registrar(RegistroRequestDTO dto) {
         if (!props.registroPublico().habilitado()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "REGISTRO_DESABILITADO",
-                    "O cadastro pÃºblico estÃ¡ desabilitado. Solicite o seu acesso ao RH.");
+                    "O cadastro público está desabilitado. Solicite o seu acesso ao RH.");
         }
         if (!dto.senha().equals(dto.confirmarSenha())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "SENHAS_DIFERENTES",
-                    "A confirmaÃ§Ã£o da senha nÃ£o confere.");
+                    "A confirmação da senha não confere.");
         }
         String email = dto.email().trim().toLowerCase();
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
-            throw BusinessException.conflito("EMAIL_DUPLICADO", "JÃ¡ existe um usuÃ¡rio com o e-mail: " + email);
+            throw BusinessException.conflito("EMAIL_DUPLICADO", "Já existe um usuário com o e-mail: " + email);
         }
         Usuario salvo = usuarioRepository.save(Usuario.builder()
                 .nome(dto.nome().trim())
@@ -98,7 +98,7 @@ public class AuthService {
                 .perfil(Perfil.COLABORADOR)
                 .build());
         auditoria.registrar(null, AcaoAuditoria.USUARIO_REGISTRADO, "Usuario", salvo.getId(), null,
-                salvo.getNome() + " <" + salvo.getEmail() + "> (cadastro pÃºblico)");
+                salvo.getNome() + " <" + salvo.getEmail() + "> (cadastro público)");
         return respostaDeLogin(salvo);
     }
 
@@ -118,7 +118,7 @@ public class AuthService {
     public UsuarioResponseDTO definirFoto(Long usuarioId, String foto) {
         if (foto.length() > FOTO_MAX_CARACTERES || !FOTO.matcher(foto).matches()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "FOTO_INVALIDA",
-                    "Envie uma imagem PNG, JPEG ou WebP de atÃ© ~200 KB.");
+                    "Envie uma imagem PNG, JPEG ou WebP de até ~200 KB.");
         }
         Usuario usuario = carregar(usuarioId);
         usuario.setFoto(foto);
@@ -135,9 +135,9 @@ public class AuthService {
     @Transactional
     public void alterarSenha(Long usuarioId, AlterarSenhaRequestDTO dto) {
         Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResourceNotFoundException("UsuÃ¡rio nÃ£o encontrado."));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         if (!passwordEncoder.matches(dto.senhaAtual(), usuario.getSenhaHash())) {
-            throw new BusinessException("A senha atual estÃ¡ incorreta.");
+            throw new BusinessException("A senha atual está incorreta.");
         }
         usuario.setSenhaHash(passwordEncoder.encode(dto.novaSenha()));
     }
@@ -150,6 +150,6 @@ public class AuthService {
 
     private Usuario carregar(Long usuarioId) {
         return usuarioRepository.findByIdComSetor(usuarioId)
-                .orElseThrow(() -> new ResourceNotFoundException("UsuÃ¡rio nÃ£o encontrado."));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
     }
 }

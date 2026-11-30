@@ -43,7 +43,7 @@ public class EmailCanal implements CanalNotificacao {
                 mail.setFrom(props.notificacoes().email().remetente());
                 mail.setTo(pessoa.email());
                 mail.setSubject(mensagem.assunto());
-                mail.setText("OlÃ¡, " + pessoa.nome() + "!\n\n" + mensagem.texto());
+                mail.setText("Olá, " + pessoa.nome() + "!\n\n" + mensagem.texto());
                 sender.send(mail);
             } catch (Exception e) {
                 log.warn("Falha ao enviar e-mail para {}: {}", pessoa.email(), e.getMessage());

@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SenhaForteValidatorTest {
 
     @ParameterizedTest
-    @ValueSource(strings = { "Admin@12345", "Senha#Forte9", "aB3$aB3$", "PÃ£o&CafÃ©2026" })
+    @ValueSource(strings = { "Admin@12345", "Senha#Forte9", "aB3$aB3$", "Pão&Café2026" })
     void aceitaSenhasFortes(String senha) {
         assertThat(SenhaForteValidator.forte(senha)).isTrue();
     }

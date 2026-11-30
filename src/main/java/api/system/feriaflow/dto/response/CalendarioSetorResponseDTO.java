@@ -3,7 +3,7 @@ package api.system.feriaflow.dto.response;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Dados para a visÃ£o timeline/Gantt do gestor. */
+/** Dados para a visão timeline/Gantt do gestor. */
 public record CalendarioSetorResponseDTO(
         Long setorId,
         String setorNome,
@@ -15,7 +15,7 @@ public record CalendarioSetorResponseDTO(
         List<FeriadoResponseDTO> feriados) {
 
     /**
-     * OcupaÃ§Ã£o de um dia (sÃ³ dias com alguÃ©m fora).
+     * Ocupação de um dia (só dias com alguém fora).
      * limiteAtingido: aprovadas >= limite. conflitoPotencial: aprovadas + pendentes > limite
      * (aprovar todos os pendentes estouraria o limite).
      */

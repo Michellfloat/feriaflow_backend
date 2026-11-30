@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 import api.system.feriaflow.config.AppProperties;
 
 /**
- * Webhook genÃ©rico: POST {"text": "..."}. CompatÃ­vel com o Incoming Webhook do Slack e com webhooks do
+ * Webhook genérico: POST {"text": "..."}. Compatível com o Incoming Webhook do Slack e com webhooks do
  * Microsoft Teams que aceitam o campo "text".
  */
 @Component
@@ -49,7 +49,7 @@ public class WebhookCanal implements CanalNotificacao {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception e) {
-            log.warn("Falha ao chamar o webhook de notificaÃ§Ã£o: {}", e.getMessage());
+            log.warn("Falha ao chamar o webhook de notificação: {}", e.getMessage());
         }
     }
 

@@ -65,14 +65,14 @@ public class FeriasController {
         return ResponseEntity.ok(feriasService.verificarDisponibilidade(usuario, inicio, fim));
     }
 
-    /** Saldo por perÃ­odo aquisitivo (CLT). {@code referencia} opcional: a data de inÃ­cio pretendida. */
+    /** Saldo por período aquisitivo (CLT). {@code referencia} opcional: a data de início pretendida. */
     @GetMapping("/saldo")
     public ResponseEntity<SaldoFeriasResponseDTO> saldo(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referencia) {
         return ResponseEntity.ok(feriasService.saldo(usuario, referencia));
     }
 
-    /** Todas as minhas fÃ©rias aprovadas em um .ics. */
+    /** Todas as minhas férias aprovadas em um .ics. */
     @GetMapping("/minhas.ics")
     public ResponseEntity<byte[]> minhasIcs(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         return IcsResponses.de(icsService.minhasFerias(usuario));
