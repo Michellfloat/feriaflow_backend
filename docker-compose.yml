@@ -1,5 +1,11 @@
-# Variaveis vem do arquivo .env (gerado por scripts/configurar-ambiente.ps1 | .sh).
-# Os valores ":-padrao" existem apenas para o primeiro teste local; em outros ambientes use o .env.
+# Variáveis vêm do arquivo .env (gerado por scripts/configurar-ambiente.ps1 | .sh).
+# Os valores ":-padrão" existem s{o_ag} para o primeiro teste local; em qualquer outro ambiente use o .env.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
@@ -11,23 +17,17 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_password}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
       TZ: ${APP_TIMEZONE:-America/Sao_Paulo}
-      PGTZ: ${APP_TIMEZONE:-America/Sao_Paulo}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks:
-      - feriaflow_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ferias_db"]
       interval: 5s
       timeout: 5s
       retries: 5
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
+    networks: [feriaflow_net]
 
   api:
     build: .
@@ -38,8 +38,6 @@ services:
         condition: service_healthy
     ports:
       - "8080:8080"
-    networks:
-      - feriaflow_net
     environment:
       TZ: ${APP_TIMEZONE:-America/Sao_Paulo}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/ferias_db
@@ -50,16 +48,16 @@ services:
       BOOTSTRAP_ADMIN_NOME: ${BOOTSTRAP_ADMIN_NOME:-Administrador}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@feriaflow.local}
       BOOTSTRAP_ADMIN_SENHA: ${BOOTSTRAP_ADMIN_SENHA:-Admin@12345}
-      # Conexao com o front-end
+      # Conexão com o front-end
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
-      # Regras e integracoes
+      # Regras e integrações
       APP_TIMEZONE: ${APP_TIMEZONE:-America/Sao_Paulo}
-      CLT_HABILITADO: ${CLT_HABILITADO:-true}
       FERIAS_MAX_DIAS: ${FERIAS_MAX_DIAS:-30}
+      CLT_HABILITADO: ${CLT_HABILITADO:-true}
       REGISTRO_PUBLICO_HABILITADO: ${REGISTRO_PUBLICO_HABILITADO:-true}
       FERIADOS_CONSULTAR_API: ${FERIADOS_CONSULTAR_API:-true}
-      # Notificacoes (desligadas por padrao)
+      # Notificações (desligadas por padrão)
       NOTIFICACOES_HABILITADAS: ${NOTIFICACOES_HABILITADAS:-false}
       NOTIFICACOES_EMAIL: ${NOTIFICACOES_EMAIL:-false}
       NOTIFICACOES_REMETENTE: ${NOTIFICACOES_REMETENTE:-no-reply@feriaflow.local}
@@ -72,19 +70,16 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS:-true}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/auth/config > /dev/null || exit 1"]
-      interval: 15s
+      interval: 30s
       timeout: 5s
-      start_period: 30s
-      retries: 5
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-volumes:
-  postgres_data:
+      start_period: 60s
+      retries: 3
+    logging: *logging
+    networks: [feriaflow_net]
 
 networks:
   feriaflow_net:
     driver: bridge
+
+volumes:
+  postgres_data:

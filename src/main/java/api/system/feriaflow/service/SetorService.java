@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import api.system.feriaflow.dto.request.GestorSetorRequestDTO;
 import api.system.feriaflow.dto.request.LimiteSetorRequestDTO;
 import api.system.feriaflow.dto.request.SetorRequestDTO;
+import api.system.feriaflow.dto.response.MembroResponseDTO;
 import api.system.feriaflow.dto.response.SetorResponseDTO;
 import api.system.feriaflow.exception.BusinessException;
 import api.system.feriaflow.exception.ResourceNotFoundException;
@@ -93,6 +94,14 @@ public class SetorService {
         }
         setores.sort(Comparator.comparing(Setor::getNome));
         return setores;
+    }
+
+    /** Integrantes ativos do setor, para quem o gere (gestor, substituto vigente ou ADMIN). */
+    @Transactional(readOnly = true)
+    public List<MembroResponseDTO> listarMembros(UsuarioPrincipal usuario, Long setorId) {
+        autorizacao.exigirGestaoDoSetor(usuario, setorId);
+        return usuarioRepository.findBySetorIdAndAtivoTrueOrderByNomeAsc(setorId).stream()
+                .map(u -> new MembroResponseDTO(u.getId(), u.getNome(), u.getEmail(), u.getPerfil())).toList();
     }
 
     @Transactional(readOnly = true)

@@ -24,6 +24,7 @@ import api.system.feriaflow.dto.request.GestorSetorRequestDTO;
 import api.system.feriaflow.dto.request.LimiteSetorRequestDTO;
 import api.system.feriaflow.dto.request.SetorRequestDTO;
 import api.system.feriaflow.dto.response.CalendarioSetorResponseDTO;
+import api.system.feriaflow.dto.response.MembroResponseDTO;
 import api.system.feriaflow.dto.response.SetorResponseDTO;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.CalendarioIcsService;
@@ -96,6 +97,13 @@ public class SetorController {
     @GetMapping("/geridos")
     public ResponseEntity<List<SetorResponseDTO>> geridos(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         return ResponseEntity.ok(setorService.listarGeridos(usuario));
+    }
+
+    /** Integrantes ativos do setor (para escolher substituto e montar a equipe na timeline). */
+    @GetMapping("/{id}/membros")
+    public ResponseEntity<List<MembroResponseDTO>> membros(@AuthenticationPrincipal UsuarioPrincipal usuario,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(setorService.listarMembros(usuario, id));
     }
 
     @GetMapping("/{id}")

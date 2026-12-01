@@ -178,4 +178,27 @@ class SetorServiceTest {
         verify(auditoria).registrar(eq(admin), eq(AcaoAuditoria.SETOR_EXCLUIDO), eq("Setor"), eq(10L), eq(10L),
                 any());
     }
+
+    // ------------------------------------------------------------ membros
+
+    @Test
+    void listarMembrosExigeGestaoDoSetorEDevolveSoOsAtivosOrdenados() {
+        Usuario ana = Usuario.builder().id(3L).nome("Ana").email("ana@x.com").perfil(Perfil.COLABORADOR).build();
+        when(usuarioRepository.findBySetorIdAndAtivoTrueOrderByNomeAsc(10L)).thenReturn(java.util.List.of(ana));
+
+        var membros = service.listarMembros(gestor, 10L);
+
+        verify(autorizacao).exigirGestaoDoSetor(gestor, 10L);
+        assertThat(membros).hasSize(1);
+        assertThat(membros.get(0).nome()).isEqualTo("Ana");
+        assertThat(membros.get(0).perfil()).isEqualTo(Perfil.COLABORADOR);
+    }
+
+    @Test
+    void listarMembrosSemPermissaoNaoConsultaOBanco() {
+        doThrow(new AccessDeniedException("x")).when(autorizacao).exigirGestaoDoSetor(any(), eq(10L));
+
+        assertThatThrownBy(() -> service.listarMembros(gestor, 10L)).isInstanceOf(AccessDeniedException.class);
+        verify(usuarioRepository, never()).findBySetorIdAndAtivoTrueOrderByNomeAsc(any());
+    }
 }

@@ -1,5 +1,6 @@
 package api.system.feriaflow.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,6 +20,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpec
     boolean existsBySetorId(Long setorId);
 
     long countByPerfilAndAtivoTrue(Perfil perfil);
+
+    List<Usuario> findBySetorIdAndAtivoTrueOrderByNomeAsc(Long setorId);
 
     @Query("SELECT u FROM Usuario u LEFT JOIN FETCH u.setor WHERE LOWER(u.email) = LOWER(:email)")
     Optional<Usuario> findByEmailComSetor(@Param("email") String email);

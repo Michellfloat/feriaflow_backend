@@ -130,8 +130,14 @@ public class FeriasService {
         return FeriasMapper.toResponse(salva);
     }
 
-    /** Pré-validação sem efeitos colaterais, para o feedback imediato da tela de solicitação. */
-    // Sem @Transactional externo: evita rollback-only quando regrasClt.validar lanca BusinessException
+    /**
+     * Pré-validação sem efeitos colaterais, para o feedback imediato da tela de solicitação.
+     *
+     * Propositalmente SEM @Transactional: as regras lançam BusinessException e aqui ela é capturada. Se houvesse
+     * uma transação externa, o proxy transacional de RegrasCltService.validar (propagação REQUIRED) marcaria a
+     * transação compartilhada como rollback-only e o commit falharia com UnexpectedRollbackException (HTTP 500)
+     * mesmo com a exceção tratada. Cada consulta roda na sua pr{o_ag}pria transação curta.
+     */
     public DisponibilidadeResponseDTO verificarDisponibilidade(UsuarioPrincipal principal, LocalDate inicio,
             LocalDate fim) {
         long dias = (inicio != null && fim != null) ? ChronoUnit.DAYS.between(inicio, fim) + 1 : 0;

@@ -1,29 +1,28 @@
-# Estagio 1: Build com Maven
+# Estágio 1: Build com Maven
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
+RUN mvn dependency:go-offline
 COPY src ./src
-# maven.test.skip tambem ignora a compilacao dos testes (os ITs exigem Docker, indisponivel no build)
-RUN mvn -B clean package -Dmaven.test.skip=true
+# maven.test.skip também ignora a COMPILAçãO dos testes (os ITs exigem Docker, que não existe no build)
+RUN mvn clean package -Dmaven.test.skip=true
 
-# Estagio 2: Execucao apenas com JRE, sem root, com suporte a fontes (PDF/XLSX) e timezone
+# Estágio 2: Execução apenas com JRE, sem root
 FROM eclipse-temurin:25-jre-alpine
-WORKDIR /app
-
+# fontconfig + ttf-dejavu: métricas de fonte para OpenPDF e Apache POI | tzdata: fuso do neg{o_ag}cio
 RUN apk add --no-cache fontconfig ttf-dejavu tzdata \
-    && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
-    && echo "America/Sao_Paulo" > /etc/timezone \
-    && addgroup -S app \
-    && adduser -S app -G app
-
+    && addgroup -S app && adduser -S app -G app
+ENV TZ=America/Sao_Paulo
+WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 RUN chown -R app:app /app
-
 USER app
 EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD wget -qO- http://localhost:8080/api/auth/config > /dev/null || exit 1
-
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENTRYPOINT ["java", \
+    "-XX:MaxRAMPercentage=75.0", \
+    "-Djava.awt.headless=true", \
+    "-Dfile.encoding=UTF-8", \
+    "-Djava.security.egd=file:/dev/./urandom", \
+    "-jar", "app.jar"]
