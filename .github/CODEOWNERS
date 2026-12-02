@@ -1,0 +1,12 @@
+# Donos obrigatorios para aprovacao de Pull Requests (GitHub Rulesets)
+# Substitua ou adicione times da organizacao conforme a equipe crescer
+
+* @Michellfloat
+
+# Areas criticas: regras CLT, seguranca, migrations Flyway, Docker e CI/CD
+/src/main/java/ @Michellfloat
+/src/main/resources/db/migration/ @Michellfloat
+/Dockerfile @Michellfloat
+/docker-compose.yml @Michellfloat
+/pom.xml @Michellfloat
+/.github/ @Michellfloat
