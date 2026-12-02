@@ -1,0 +1,32 @@
+name: CI Back-End
+
+on:
+  push:
+    branches: [main, homolog, dev]
+  pull_request:
+    branches: [main, homolog, dev]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-backend:
+    name: Build, Testes (Maven) e Docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Executar testes unitarios e de integracao
+        run: ./mvnw -B verify
+
+      - name: Validar build da imagem Docker
+        run: docker build -t feriaflow-api:ci .
