@@ -15,6 +15,8 @@ public interface SetorRepository extends JpaRepository<Setor, Long> {
 
     boolean existsByNomeIgnoreCase(String nome);
 
+    Optional<Setor> findByNomeIgnoreCase(String nome);
+
     boolean existsByNomeIgnoreCaseAndIdNot(String nome, Long id);
 
     boolean existsByGestorId(Long gestorId);

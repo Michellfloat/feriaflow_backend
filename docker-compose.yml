@@ -1,5 +1,5 @@
 # Variáveis vêm do arquivo .env (gerado por scripts/configurar-ambiente.ps1 | .sh).
-# Os valores ":-padrão" existem s{o_ag} para o primeiro teste local; em qualquer outro ambiente use o .env.
+# Os valores ":-padrão" existem só para o primeiro teste local; em qualquer outro ambiente use o .env.
 x-logging: &logging
   driver: json-file
   options:
@@ -57,6 +57,9 @@ services:
       CLT_HABILITADO: ${CLT_HABILITADO:-true}
       REGISTRO_PUBLICO_HABILITADO: ${REGISTRO_PUBLICO_HABILITADO:-true}
       FERIADOS_CONSULTAR_API: ${FERIADOS_CONSULTAR_API:-true}
+      # Dados de teste (3 usuários por perfil). NUNCA ligue em produção.
+      SEED_HABILITADO: ${SEED_HABILITADO:-false}
+      SEED_SENHA: ${SEED_SENHA:-Ferias@2026}
       # Notificações (desligadas por padrão)
       NOTIFICACOES_HABILITADAS: ${NOTIFICACOES_HABILITADAS:-false}
       NOTIFICACOES_EMAIL: ${NOTIFICACOES_EMAIL:-false}

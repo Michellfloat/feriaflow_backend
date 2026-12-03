@@ -168,6 +168,13 @@ class FluxoCompletoIT {
         Cenario c = cenario();
 
         assertThat(chamar("GET", "/api/auth/config", null, null).contem("\"registroPublico\":true")).isTrue();
+
+        // saúde pública e sem detalhes; nenhum outro endpoint do Actuator fica exposto
+        Resp saude = chamar("GET", "/actuator/health", null, null);
+        assertThat(saude.status()).isEqualTo(200);
+        assertThat(saude.contem("\"status\":\"UP\"")).isTrue();
+        assertThat(saude.contem("db")).isFalse();
+        assertThat(chamar("GET", "/actuator/env", null, null).status()).isIn(401, 404);
         assertThat(chamar("GET", "/api/usuarios", null, null).status()).isEqualTo(401);          // sem token
         assertThat(chamar("GET", "/api/usuarios", "token-invalido", null).status()).isEqualTo(401);
         assertThat(chamar("GET", "/api/usuarios", c.tokenColab1(), null).status()).isEqualTo(403); // sem perfil

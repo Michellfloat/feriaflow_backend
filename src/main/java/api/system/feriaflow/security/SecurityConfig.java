@@ -42,6 +42,8 @@ public class SecurityConfig {
                         // Autenticação e cadastro público (o toggle app.registro-publico.habilitado é validado no AuthService)
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registrar").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
+                        // Saúde da aplicação (somente leitura, sem detalhes)
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // Documentação OpenAPI / Swagger
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Demais rotas exigem JWT válido (regras por perfil ficam via @PreAuthorize e nos Services)
