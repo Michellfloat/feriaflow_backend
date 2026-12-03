@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,8 @@ import api.system.feriaflow.repository.UsuarioRepository;
  * Cria o primeiro ADMIN quando o banco está vazio, a partir de variáveis de ambiente.
  * Sem isso ninguém conseguiria logar para cadastrar os demais usuários.
  */
+/** Roda ANTES do {@link DataInitializer}: só cria o ADMIN inicial se ainda não houver nenhum usuário. */
+@Order(1)
 @Component
 public class AdminBootstrapRunner implements ApplicationRunner {
 
