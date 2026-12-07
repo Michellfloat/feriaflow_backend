@@ -10,7 +10,7 @@ public final class PropsTeste {
 
     private static AppProperties com(AppProperties p, AppProperties.Clt clt, AppProperties.RegistroPublico reg,
             AppProperties.Feriados fer, AppProperties.Notificacoes not) {
-        return new AppProperties(p.jwt(), p.cors(), p.ferias(), p.bootstrapAdmin(), clt, reg, fer, not,
+        return new AppProperties(p.jwt(), p.refresh(), p.cors(), p.ferias(), p.bootstrapAdmin(), clt, reg, fer, not,
                 p.frontendUrl(), p.timezone());
     }
 
