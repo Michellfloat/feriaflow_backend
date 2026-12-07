@@ -40,6 +40,13 @@ public class GlobalExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(SessaoInvalidaException.class)
+    public ProblemDetail handleSessaoInvalida(SessaoInvalidaException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        pd.setProperty("codigo", "SESSAO_INVALIDA");
+        return pd;
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> erros = new LinkedHashMap<>();

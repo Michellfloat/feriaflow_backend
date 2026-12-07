@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
         @DefaultValue Jwt jwt,
+        @DefaultValue Refresh refresh,
         @DefaultValue Cors cors,
         @DefaultValue Ferias ferias,
         @DefaultValue BootstrapAdmin bootstrapAdmin,
@@ -20,8 +21,26 @@ public record AppProperties(
 
     public record Jwt(
             @DefaultValue("") String secret,
-            @DefaultValue("60") long expirationMinutes,
+            @DefaultValue("15") long expirationMinutes,
             @DefaultValue("feriaflow-api") String issuer) {
+    }
+
+    /**
+     * SessÃ£o renovÃ¡vel em cookie HttpOnly. O access token (JWT) Ã© curto e fica sÃ³ em memÃ³ria no front; o refresh
+     * token (opaco, rotativo) vive neste cookie, que o JavaScript nÃ£o consegue ler.
+     */
+    public record Refresh(
+            @DefaultValue("ff_refresh") String cookieNome,
+            /** true em produÃ§Ã£o (HTTPS). Em HTTP puro o navegador descarta o cookie Secure. */
+            @DefaultValue("true") boolean cookieSecure,
+            /** Strict: front e API no mesmo "site" (ex.: app.empresa.com e api.empresa.com). None sÃ³ com HTTPS. */
+            @DefaultValue("Strict") String sameSite,
+            /** DuraÃ§Ã£o mÃ¡xima (absoluta) da sessÃ£o sem "manter conectado". */
+            @DefaultValue("12") long ttlSessaoHoras,
+            /** DuraÃ§Ã£o mÃ¡xima (absoluta) com "manter conectado". */
+            @DefaultValue("30") long ttlLembrarDias,
+            /** TolerÃ¢ncia para duas abas renovarem com o mesmo cookie ao mesmo tempo. */
+            @DefaultValue("10") long graceSegundos) {
     }
 
     public record Cors(@DefaultValue("http://localhost:5173") List<String> allowedOrigins) {
@@ -64,7 +83,8 @@ public record AppProperties(
     /** Valores padrão (útil em testes). */
     public static AppProperties padrao() {
         return new AppProperties(
-                new Jwt("x".repeat(32), 60, "feriaflow-api"),
+                new Jwt("x".repeat(32), 15, "feriaflow-api"),
+                new Refresh("ff_refresh", true, "Strict", 12, 30, 10),
                 new Cors(List.of("http://localhost:5173")),
                 new Ferias(30),
                 new BootstrapAdmin("Administrador", "", ""),
