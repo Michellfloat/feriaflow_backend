@@ -38,6 +38,7 @@ import api.system.feriaflow.repository.SetorRepository;
 import api.system.feriaflow.repository.SolicitacaoFeriasRepository;
 import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.service.FeriadosNacionaisCalculator;
+import api.system.feriaflow.service.FeriadosNacionaisCalculator.FeriadoNacional;
 import api.system.feriaflow.service.SetorService;
 import api.system.feriaflow.service.UsuarioService;
 import api.system.feriaflow.validation.SenhaForteValidator;
@@ -293,8 +294,8 @@ public class DataInitializer implements ApplicationRunner {
             d = d.plusDays(1);
         }
         Set<LocalDate> feriados = new HashSet<>();
-        feriados.addAll(FeriadosNacionaisCalculator.doAno(d.getYear()));
-        feriados.addAll(FeriadosNacionaisCalculator.doAno(d.getYear() + 1));
+        feriados.addAll(FeriadosNacionaisCalculator.doAno(d.getYear()).stream().map(FeriadoNacional::data).toList());
+        feriados.addAll(FeriadosNacionaisCalculator.doAno(d.getYear() + 1).stream().map(FeriadoNacional::data).toList());
         while (feriados.contains(d) || feriados.contains(d.plusDays(1)) || feriados.contains(d.plusDays(2))) {
             d = d.plusWeeks(1);
         }
