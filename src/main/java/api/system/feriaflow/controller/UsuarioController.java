@@ -26,6 +26,7 @@ import api.system.feriaflow.dto.response.UsuarioResponseDTO;
 import api.system.feriaflow.model.enums.Perfil;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.FeriasService;
+import api.system.feriaflow.service.SessaoService;
 import api.system.feriaflow.service.UsuarioService;
 import jakarta.validation.Valid;
 
@@ -36,10 +37,13 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
     private final FeriasService feriasService;
+    private final SessaoService sessaoService;
 
-    public UsuarioController(UsuarioService usuarioService, FeriasService feriasService) {
+    public UsuarioController(UsuarioService usuarioService, FeriasService feriasService,
+            SessaoService sessaoService) {
         this.usuarioService = usuarioService;
         this.feriasService = feriasService;
+        this.sessaoService = sessaoService;
     }
 
     @PostMapping
@@ -70,13 +74,18 @@ public class UsuarioController {
     @PutMapping("/{id}")
     public ResponseEntity<UsuarioResponseDTO> atualizar(@PathVariable Long id,
             @Valid @RequestBody UsuarioUpdateRequestDTO dto, @AuthenticationPrincipal UsuarioPrincipal ator) {
-        return ResponseEntity.ok(usuarioService.atualizar(ator, id, dto));
+        UsuarioResponseDTO atualizado = usuarioService.atualizar(ator, id, dto);
+        if (!Boolean.TRUE.equals(atualizado.ativo())) {
+            sessaoService.revogarTodas(id); // desativado: perde todas as sessões renováveis
+        }
+        return ResponseEntity.ok(atualizado);
     }
 
     @PutMapping("/{id}/senha")
     public ResponseEntity<Void> redefinirSenha(@AuthenticationPrincipal UsuarioPrincipal ator,
             @PathVariable Long id, @Valid @RequestBody RedefinirSenhaRequestDTO dto) {
         usuarioService.redefinirSenha(ator, id, dto);
+        sessaoService.revogarTodas(id); // senha redefinida pelo RH: todas as sessões da pessoa caem
         return ResponseEntity.noContent().build();
     }
 
