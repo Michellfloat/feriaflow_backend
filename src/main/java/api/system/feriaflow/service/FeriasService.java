@@ -12,6 +12,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,29 +32,18 @@ import api.system.feriaflow.model.SolicitacaoFerias;
 import api.system.feriaflow.model.Usuario;
 import api.system.feriaflow.model.enums.AcaoAuditoria;
 import api.system.feriaflow.model.enums.StatusFerias;
+import api.system.feriaflow.model.enums.StatusSubstituicao;
 import api.system.feriaflow.notificacao.FeriasNotificacaoEvento;
 import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Pessoa;
 import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Tipo;
 import api.system.feriaflow.repository.SetorRepository;
 import api.system.feriaflow.repository.SolicitacaoFeriasRepository;
+import api.system.feriaflow.repository.SubstituicaoRodizioRepository;
 import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.OcupacaoCalculator.Periodo;
 import jakarta.persistence.EntityManager;
 
-/**
- * Regras de férias.
- *
- * Concorrência: toda operação que muda o estado das férias de um setor (solicitar, cancelar, aprovar, rejeitar)
- * adquire primeiro o lock pessimista da linha do setor (SELECT ... FOR UPDATE) e só então lê o estado que vai
- * decidir (solicitação, saldo CLT, ocupação). Assim, duas operações simultâneas no mesmo setor são serializadas e
- * a segunda enxerga a primeira já confirmada.
- *
- * Nenhuma chamada de rede acontece com o lock em mãos: os feriados são consultados ANTES de travar o setor.
- *
- * Antes do lock, evite carregar o Setor e a solicitação como entidades gerenciadas (use projeções de id): o
- * contexto de persistência devolveria o estado de antes do lock. O refresh em travarSetor() é a rede de segurança.
- */
 @Service
 public class FeriasService {
 
@@ -75,11 +65,14 @@ public class FeriasService {
     private final FeriadoService feriados;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher eventos;
+    private final SubstituicaoRodizioRepository substituicaoRepository;
 
+    @Autowired
     public FeriasService(SolicitacaoFeriasRepository feriasRepository, SetorRepository setorRepository,
             UsuarioRepository usuarioRepository, AutorizacaoService autorizacao, AppProperties props, Clock clock,
             EntityManager entityManager, RegrasCltService regrasClt, FeriadoService feriados,
-            AuditoriaService auditoria, ApplicationEventPublisher eventos) {
+            AuditoriaService auditoria, ApplicationEventPublisher eventos,
+            SubstituicaoRodizioRepository substituicaoRepository) {
         this.feriasRepository = feriasRepository;
         this.setorRepository = setorRepository;
         this.usuarioRepository = usuarioRepository;
@@ -91,6 +84,16 @@ public class FeriasService {
         this.feriados = feriados;
         this.auditoria = auditoria;
         this.eventos = eventos;
+        this.substituicaoRepository = substituicaoRepository;
+    }
+
+    /** Retrocompatibilidade com testes unitários anteriores à V5. */
+    public FeriasService(SolicitacaoFeriasRepository feriasRepository, SetorRepository setorRepository,
+            UsuarioRepository usuarioRepository, AutorizacaoService autorizacao, AppProperties props, Clock clock,
+            EntityManager entityManager, RegrasCltService regrasClt, FeriadoService feriados,
+            AuditoriaService auditoria, ApplicationEventPublisher eventos) {
+        this(feriasRepository, setorRepository, usuarioRepository, autorizacao, props, clock, entityManager,
+                regrasClt, feriados, auditoria, eventos, null);
     }
 
     // ------------------------------------------------------------------ colaborador
@@ -107,6 +110,7 @@ public class FeriasService {
         Setor setor = travarSetor(setorId);
 
         validarSobreposicaoDoUsuario(usuario.getId(), dto.dataInicio(), dto.dataFim());
+        validarConflitoComRodizioAtivo(usuario.getId(), dto.dataInicio(), dto.dataFim());
         LocalDate periodoAquisitivo = regrasClt.validar(usuario, dto.dataInicio(), dto.dataFim(), feriadosProximos);
         validarLimiteDoSetor(setor, dto.dataInicio(), dto.dataFim(), null);
 
@@ -130,14 +134,6 @@ public class FeriasService {
         return FeriasMapper.toResponse(salva);
     }
 
-    /**
-     * Pré-validação sem efeitos colaterais, para o feedback imediato da tela de solicitação.
-     *
-     * Propositalmente SEM @Transactional: as regras lançam BusinessException e aqui ela é capturada. Se houvesse
-     * uma transação externa, o proxy transacional de RegrasCltService.validar (propagação REQUIRED) marcaria a
-     * transação compartilhada como rollback-only e o commit falharia com UnexpectedRollbackException (HTTP 500)
-     * mesmo com a exceção tratada. Cada consulta roda na sua pr{o_ag}pria transação curta.
-     */
     public DisponibilidadeResponseDTO verificarDisponibilidade(UsuarioPrincipal principal, LocalDate inicio,
             LocalDate fim) {
         long dias = (inicio != null && fim != null) ? ChronoUnit.DAYS.between(inicio, fim) + 1 : 0;
@@ -149,6 +145,7 @@ public class FeriasService {
             Long setorId = setorIdDe(usuario);
             validarPeriodo(inicio, fim);
             validarSobreposicaoDoUsuario(usuario.getId(), inicio, fim);
+            validarConflitoComRodizioAtivo(usuario.getId(), inicio, fim);
             Set<LocalDate> feriadosProximos = feriados.datasEntre(inicio, inicio.plusDays(2));
             regrasClt.validar(usuario, inicio, fim, feriadosProximos);
             Setor setor = setorRepository.findById(setorId)
@@ -183,7 +180,6 @@ public class FeriasService {
 
     @Transactional
     public FeriasResponseDTO cancelar(UsuarioPrincipal principal, Long id) {
-        // Verificação barata antes de travar o setor; 404 (e não 403) para não revelar a existência de pedidos alheios.
         if (!feriasRepository.existsByIdAndUsuarioId(id, principal.id())) {
             throw new ResourceNotFoundException("Solicitação não encontrada com ID: " + id);
         }
@@ -192,6 +188,16 @@ public class FeriasService {
 
         SolicitacaoFerias ferias = carregarSolicitacao(id);
         ferias.cancelar();
+
+        // Se havia substituição ativa na Escala Rodízio para estas férias, encerra-a sem consumir o ciclo do substituto
+        if (substituicaoRepository != null) {
+            substituicaoRepository.findAtivaPorFeriasId(id).ifPresent(sub -> {
+                sub.setStatus(StatusSubstituicao.CANCELADA);
+                sub.setCanceladoEm(LocalDateTime.now(clock));
+                sub.setMotivoCancelamento("Período de férias do titular cancelado");
+            });
+        }
+
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_CANCELADA, ENTIDADE, id, setorId, descrever(ferias));
         log.info("Férias {} canceladas pelo colaborador {}", id, principal.id());
         return FeriasMapper.toResponse(ferias);
@@ -230,6 +236,7 @@ public class FeriasService {
             throw BusinessException.conflito("PERIODO_JA_INICIADO",
                     "O período solicitado já começou e não pode mais ser aprovado. Rejeite a solicitação.");
         }
+        validarConflitoComRodizioAtivo(ferias.getUsuario().getId(), ferias.getDataInicio(), ferias.getDataFim());
         validarLimiteDoSetor(setor, ferias.getDataInicio(), ferias.getDataFim(), ferias.getId());
 
         Usuario decisor = carregarUsuario(principal.id());
@@ -319,11 +326,15 @@ public class FeriasService {
         }
     }
 
-    /**
-     * Garante que o limite simultâneo do setor não é excedido em nenhum dia do período.
-     * Só férias APROVADAS ocupam vaga; pendentes disputam a vaga no momento da aprovação.
-     * Deve ser chamado com o lock do setor já adquirido.
-     */
+    private void validarConflitoComRodizioAtivo(Long usuarioId, LocalDate inicio, LocalDate fim) {
+        if (substituicaoRepository != null
+                && substituicaoRepository.existeSubstituicaoAtivaSobreposta(usuarioId, inicio, fim)) {
+            throw BusinessException.conflito("CONFLITO_ESCALA_RODIZIO",
+                    "Você está designado como substituto na Escala Rodízio neste período. "
+                            + "Não é possível usufruir férias e substituir outro cargo simultaneamente.");
+        }
+    }
+
     private void validarLimiteDoSetor(Setor setor, LocalDate inicio, LocalDate fim, Long ignorarSolicitacaoId) {
         List<Periodo> aprovadas = feriasRepository
                 .buscarPorSetorEPeriodo(setor.getId(), SOMENTE_APROVADAS, inicio, fim).stream()
@@ -349,8 +360,6 @@ public class FeriasService {
     private Setor travarSetor(Long setorId) {
         Setor setor = setorRepository.findByIdWithLock(setorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + setorId));
-        // Com o lock já em mãos, relê a linha: se o setor tivesse entrado no contexto de persistência antes do
-        // lock, o limite poderia estar desatualizado. Custa um SELECT por PK e elimina essa classe de bug.
         entityManager.refresh(setor);
         return setor;
     }
@@ -359,7 +368,7 @@ public class FeriasService {
         if (usuario.getSetor() == null) {
             throw new BusinessException("Você não está vinculado a nenhum setor. Procure o RH.");
         }
-        return usuario.getSetor().getId(); // id do proxy lazy: não inicializa (nem carrega) o Setor
+        return usuario.getSetor().getId();
     }
 
     private Long setorIdDaSolicitacao(Long id) {

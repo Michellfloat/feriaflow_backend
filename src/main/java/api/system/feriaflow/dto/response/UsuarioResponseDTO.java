@@ -13,8 +13,17 @@ public record UsuarioResponseDTO(
         Perfil perfil,
         Long setorId,
         String setorNome,
+        Long cargoId,
+        String cargoNome,
+        Integer cargoNivel,
         Boolean ativo,
         LocalDate dataAdmissao,
         String foto,
         LocalDateTime criadoEm) {
+
+    /** Retrocompatibilidade com chamadas anteriores à V5 (sem cargo). */
+    public UsuarioResponseDTO(Long id, String nome, String email, Perfil perfil, Long setorId, String setorNome,
+            Boolean ativo, LocalDate dataAdmissao, String foto, LocalDateTime criadoEm) {
+        this(id, nome, email, perfil, setorId, setorNome, null, null, null, ativo, dataAdmissao, foto, criadoEm);
+    }
 }

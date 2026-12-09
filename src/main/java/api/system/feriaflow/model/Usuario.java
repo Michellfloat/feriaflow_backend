@@ -44,6 +44,10 @@ public class Usuario extends BaseEntity {
     @JoinColumn(name = "setor_id")
     private Setor setor;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cargo_id")
+    private Cargo cargo;
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean ativo = true;
