@@ -38,4 +38,6 @@ public interface SetorRepository extends JpaRepository<Setor, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Setor s WHERE s.id = :id")
     Optional<Setor> findByIdWithLock(@Param("id") Long id);
+
+    java.util.List<api.system.feriaflow.model.Setor> findAllByOrderByNomeAsc();
 }

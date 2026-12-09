@@ -8,7 +8,7 @@ public final class UsuarioMapper {
     private UsuarioMapper() {
     }
 
-    /** Sem foto (listagens). Requer o setor já carregado (fetch join/entity graph) ou sessão aberta. */
+    /** Sem foto (listagens). Requer o setor/cargo já carregados (fetch join) ou sessão aberta. */
     public static UsuarioResponseDTO toResponse(Usuario u) {
         return montar(u, false);
     }
@@ -25,6 +25,9 @@ public final class UsuarioMapper {
                 u.getPerfil(),
                 u.getSetor() != null ? u.getSetor().getId() : null,
                 u.getSetor() != null ? u.getSetor().getNome() : null,
+                u.getCargo() != null ? u.getCargo().getId() : null,
+                u.getCargo() != null ? u.getCargo().getNome() : null,
+                u.getCargo() != null ? u.getCargo().getNivelHierarquico() : null,
                 u.getAtivo(),
                 u.getDataAdmissao(),
                 comFoto ? u.getFoto() : null,
