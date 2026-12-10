@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_usuarios_cargo ON usuarios(cargo_id);
 CREATE TABLE substituicoes_rodizio (
     id                   BIGSERIAL PRIMARY KEY,
     setor_id             BIGINT      NOT NULL REFERENCES setores(id),
-    ferias_id            BIGINT      NOT NULL REFERENCES ferias(id),
+    ferias_id            BIGINT      NOT NULL REFERENCES solicitacoes_ferias(id),
     titular_id           BIGINT      NOT NULL REFERENCES usuarios(id),
     substituto_id        BIGINT      NOT NULL REFERENCES usuarios(id),
     cargo_titular_id     BIGINT      NOT NULL REFERENCES cargos(id),
