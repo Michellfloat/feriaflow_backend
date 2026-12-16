@@ -31,10 +31,11 @@ public class AuditoriaController {
             @RequestParam(required = false) AcaoAuditoria acao,
             @RequestParam(required = false) Long setorId,
             @RequestParam(required = false) String entidade,
+            @RequestParam(required = false) String busca,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(auditoriaService.consultar(acao, setorId, entidade, de, ate, page, size));
+        return ResponseEntity.ok(auditoriaService.consultar(acao, setorId, entidade, busca, de, ate, page, size));
     }
 }

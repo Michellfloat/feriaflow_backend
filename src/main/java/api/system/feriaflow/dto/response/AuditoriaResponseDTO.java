@@ -13,5 +13,12 @@ public record AuditoriaResponseDTO(
         String entidade,
         Long entidadeId,
         Long setorId,
-        String detalhes) {
+        String detalhes,
+        String ipOrigem) {
+
+    /** Retrocompatibilidade com chamadas anteriores à V6. */
+    public AuditoriaResponseDTO(Long id, LocalDateTime ocorridoEm, Long atorId, String atorNome,
+            AcaoAuditoria acao, String entidade, Long entidadeId, Long setorId, String detalhes) {
+        this(id, ocorridoEm, atorId, atorNome, acao, entidade, entidadeId, setorId, detalhes, null);
+    }
 }

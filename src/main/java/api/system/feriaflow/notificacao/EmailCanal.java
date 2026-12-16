@@ -30,24 +30,34 @@ public class EmailCanal implements CanalNotificacao {
 
     @Override
     public void enviar(Mensagem mensagem) {
-        JavaMailSender sender = mailSender.getIfAvailable();
-        if (sender == null) {
+        if (mailSender.getIfAvailable() == null) {
             return;
         }
         for (Pessoa pessoa : mensagem.para()) {
             if (pessoa.email() == null || pessoa.email().isBlank()) {
                 continue;
             }
-            try {
-                SimpleMailMessage mail = new SimpleMailMessage();
-                mail.setFrom(props.notificacoes().email().remetente());
-                mail.setTo(pessoa.email());
-                mail.setSubject(mensagem.assunto());
-                mail.setText("Olá, " + pessoa.nome() + "!\n\n" + mensagem.texto());
-                sender.send(mail);
-            } catch (Exception e) {
-                log.warn("Falha ao enviar e-mail para {}: {}", pessoa.email(), e.getMessage());
-            }
+            enviarDireto(pessoa.email(), pessoa.nome(), mensagem.assunto(), mensagem.texto());
+        }
+    }
+
+    /** Envia e-mail transacional (ex.: recuperação de senha) sempre que o JavaMailSender estiver configurado. */
+    public boolean enviarDireto(String email, String nome, String assunto, String texto) {
+        JavaMailSender sender = mailSender.getIfAvailable();
+        if (sender == null || email == null || email.isBlank()) {
+            return false;
+        }
+        try {
+            SimpleMailMessage mail = new SimpleMailMessage();
+            mail.setFrom(props.notificacoes().email().remetente());
+            mail.setTo(email);
+            mail.setSubject(assunto);
+            mail.setText("Olá, " + (nome != null && !nome.isBlank() ? nome : "colaborador(a)") + "!\n\n" + texto);
+            sender.send(mail);
+            return true;
+        } catch (Exception e) {
+            log.warn("Falha ao enviar e-mail para {}: {}", email, e.getMessage());
+            return false;
         }
     }
 }

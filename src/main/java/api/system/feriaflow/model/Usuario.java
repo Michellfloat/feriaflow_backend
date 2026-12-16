@@ -52,6 +52,10 @@ public class Usuario extends BaseEntity {
     @Builder.Default
     private Boolean ativo = true;
 
+    @Column(name = "deve_trocar_senha", nullable = false)
+    @Builder.Default
+    private Boolean deveTrocarSenha = false;
+
     /** Início do vínculo: base do cálculo dos períodos aquisitivos (CLT). */
     @Column(name = "data_admissao")
     private LocalDate dataAdmissao;
