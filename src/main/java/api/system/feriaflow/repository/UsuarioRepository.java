@@ -28,4 +28,14 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpec
 
     @Query("SELECT u FROM Usuario u LEFT JOIN FETCH u.setor WHERE u.id = :id")
     Optional<Usuario> findByIdComSetor(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT u FROM Usuario u
+            LEFT JOIN FETCH u.setor
+            LEFT JOIN FETCH u.cargo
+            WHERE u.setor.id = :setorId AND u.ativo = true
+            ORDER BY u.nome ASC
+            """)
+    java.util.List<api.system.feriaflow.model.Usuario> findAtivosPorSetorComCargo(
+            @org.springframework.data.repository.query.Param("setorId") Long setorId);
 }

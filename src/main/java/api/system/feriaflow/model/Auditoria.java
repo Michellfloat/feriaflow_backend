@@ -55,4 +55,10 @@ public class Auditoria {
 
     @Column(columnDefinition = "TEXT")
     private String detalhes;
+
+    @Column(name = "ip_origem", length = 64)
+    private String ipOrigem;
+
+    @Column(name = "user_agent", length = 300)
+    private String userAgent;
 }

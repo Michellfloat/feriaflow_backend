@@ -44,9 +44,17 @@ public class Usuario extends BaseEntity {
     @JoinColumn(name = "setor_id")
     private Setor setor;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cargo_id")
+    private Cargo cargo;
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean ativo = true;
+
+    @Column(name = "deve_trocar_senha", nullable = false)
+    @Builder.Default
+    private Boolean deveTrocarSenha = false;
 
     /** Início do vínculo: base do cálculo dos períodos aquisitivos (CLT). */
     @Column(name = "data_admissao")

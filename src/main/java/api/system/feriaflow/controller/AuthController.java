@@ -1,5 +1,6 @@
 package api.system.feriaflow.controller;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -14,28 +15,29 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import api.system.feriaflow.dto.request.AlterarSenhaRequestDTO;
+import api.system.feriaflow.dto.request.EsqueciSenhaRequestDTO;
 import api.system.feriaflow.dto.request.FotoRequestDTO;
 import api.system.feriaflow.dto.request.LoginRequestDTO;
 import api.system.feriaflow.dto.request.PerfilUpdateRequestDTO;
+import api.system.feriaflow.dto.request.PrimeiroAcessoRequestDTO;
+import api.system.feriaflow.dto.request.RecuperarSenhaConfirmarRequestDTO;
 import api.system.feriaflow.dto.request.RegistroRequestDTO;
 import api.system.feriaflow.dto.response.AuthConfigResponseDTO;
 import api.system.feriaflow.dto.response.LoginResponseDTO;
+import api.system.feriaflow.dto.response.MensagemResponseDTO;
 import api.system.feriaflow.dto.response.UsuarioResponseDTO;
 import api.system.feriaflow.exception.SessaoInvalidaException;
 import api.system.feriaflow.security.OrigemConfiavel;
 import api.system.feriaflow.security.RefreshCookieFactory;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.AuthService;
+import api.system.feriaflow.service.RecuperacaoSenhaService;
 import api.system.feriaflow.service.RefreshTokenService;
 import api.system.feriaflow.service.SessaoService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
-/**
- * Autenticação. O access token (JWT, curto) vai no corpo da resposta e o front o guarda SÓ em memória; o refresh
- * token (opaco, rotativo) vai em cookie HttpOnly, fora do alcance de JavaScript.
- */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -44,16 +46,24 @@ public class AuthController {
     private final SessaoService sessaoService;
     private final RefreshCookieFactory cookies;
     private final OrigemConfiavel origemConfiavel;
+    private final RecuperacaoSenhaService recuperacaoSenhaService;
 
+    @Autowired
     public AuthController(AuthService authService, SessaoService sessaoService, RefreshCookieFactory cookies,
-            OrigemConfiavel origemConfiavel) {
+            OrigemConfiavel origemConfiavel, RecuperacaoSenhaService recuperacaoSenhaService) {
         this.authService = authService;
         this.sessaoService = sessaoService;
         this.cookies = cookies;
         this.origemConfiavel = origemConfiavel;
+        this.recuperacaoSenhaService = recuperacaoSenhaService;
     }
 
-    /** Público: o front decide se mostra o link "Criar conta". */
+    /** Retrocompatibilidade com testes anteriores à V6. */
+    public AuthController(AuthService authService, SessaoService sessaoService, RefreshCookieFactory cookies,
+            OrigemConfiavel origemConfiavel) {
+        this(authService, sessaoService, cookies, origemConfiavel, null);
+    }
+
     @GetMapping("/config")
     public ResponseEntity<AuthConfigResponseDTO> config() {
         return ResponseEntity.ok(authService.config());
@@ -76,10 +86,6 @@ public class AuthController {
         return comCookie(ResponseEntity.status(HttpStatus.CREATED), refresh).body(resposta);
     }
 
-    /**
-     * Troca o refresh token (cookie) por um novo access token e um novo cookie. Também é como o front restaura a
-     * sessão ao recarregar a página, já que o access token não é guardado em lugar nenhum.
-     */
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(HttpServletRequest request) {
         origemConfiavel.exigir(request);
@@ -123,13 +129,44 @@ public class AuthController {
         return ResponseEntity.ok(authService.removerFoto(usuario.id()));
     }
 
-    /** Troca a senha e encerra as sessões dos OUTROS dispositivos (a atual continua). */
     @PostMapping("/alterar-senha")
     public ResponseEntity<Void> alterarSenha(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @Valid @RequestBody AlterarSenhaRequestDTO dto, HttpServletRequest request) {
         authService.alterarSenha(usuario.id(), dto);
         sessaoService.revogarOutras(usuario.id(), lerCookie(request));
         return ResponseEntity.noContent().build();
+    }
+
+    /** Define a senha definitiva no primeiro acesso e encerra sessões de outros dispositivos. */
+    @PostMapping("/primeiro-acesso")
+    public ResponseEntity<UsuarioResponseDTO> primeiroAcesso(@AuthenticationPrincipal UsuarioPrincipal usuario,
+            @Valid @RequestBody PrimeiroAcessoRequestDTO dto, HttpServletRequest request) {
+        UsuarioResponseDTO atualizado = authService.concluirPrimeiroAcesso(usuario.id(), dto);
+        sessaoService.revogarOutras(usuario.id(), lerCookie(request));
+        return ResponseEntity.ok(atualizado);
+    }
+
+    /** Público: solicita link de recuperação de senha por e-mail (resposta neutra anti-enumeração). */
+    @PostMapping("/esqueci-senha")
+    public ResponseEntity<MensagemResponseDTO> esqueciSenha(@Valid @RequestBody EsqueciSenhaRequestDTO dto) {
+        if (recuperacaoSenhaService != null) {
+            recuperacaoSenhaService.solicitar(dto.email());
+        }
+        return ResponseEntity.ok(new MensagemResponseDTO(
+                "Se o e-mail informado estiver cadastrado e ativo, você receberá as instruções para redefinir sua senha."));
+    }
+
+    /** Público: valida o token de recuperação de uso único, define a nova senha e encerra sessões antigas. */
+    @PostMapping("/redefinir-senha")
+    public ResponseEntity<MensagemResponseDTO> redefinirSenha(
+            @Valid @RequestBody RecuperarSenhaConfirmarRequestDTO dto) {
+        if (recuperacaoSenhaService == null) {
+            throw new IllegalStateException("RecuperacaoSenhaService não configurado.");
+        }
+        Long usuarioId = recuperacaoSenhaService.confirmar(dto);
+        sessaoService.revogarTodas(usuarioId);
+        return ResponseEntity.ok(new MensagemResponseDTO(
+                "Senha redefinida com sucesso. Faça login com a nova senha."));
     }
 
     private ResponseEntity.BodyBuilder comCookie(ResponseEntity.BodyBuilder builder,

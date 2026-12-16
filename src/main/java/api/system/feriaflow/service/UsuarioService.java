@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -22,11 +23,13 @@ import api.system.feriaflow.dto.response.UsuarioResponseDTO;
 import api.system.feriaflow.exception.BusinessException;
 import api.system.feriaflow.exception.ResourceNotFoundException;
 import api.system.feriaflow.mapper.UsuarioMapper;
+import api.system.feriaflow.model.Cargo;
 import api.system.feriaflow.model.Setor;
 import api.system.feriaflow.model.Usuario;
 import api.system.feriaflow.model.enums.AcaoAuditoria;
 import api.system.feriaflow.model.enums.Perfil;
 import api.system.feriaflow.model.enums.StatusFerias;
+import api.system.feriaflow.repository.CargoRepository;
 import api.system.feriaflow.repository.SetorRepository;
 import api.system.feriaflow.repository.SolicitacaoFeriasRepository;
 import api.system.feriaflow.repository.UsuarioRepository;
@@ -37,7 +40,6 @@ import jakarta.persistence.criteria.Predicate;
 public class UsuarioService {
 
     private static final String ENTIDADE = "Usuario";
-
     private static final int TAMANHO_MAXIMO_PAGINA = 100;
 
     private final UsuarioRepository usuarioRepository;
@@ -46,16 +48,36 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
     private final AuditoriaService auditoria;
+    private final CargoRepository cargoRepository;
+    private final SessaoService sessaoService;
 
+    @Autowired
     public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
             SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
-            AuditoriaService auditoria) {
+            AuditoriaService auditoria, CargoRepository cargoRepository, SessaoService sessaoService) {
         this.usuarioRepository = usuarioRepository;
         this.setorRepository = setorRepository;
         this.feriasRepository = feriasRepository;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
         this.auditoria = auditoria;
+        this.cargoRepository = cargoRepository;
+        this.sessaoService = sessaoService;
+    }
+
+    /** Retrocompatibilidade com testes unitários da V5. */
+    public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
+            SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
+            AuditoriaService auditoria, CargoRepository cargoRepository) {
+        this(usuarioRepository, setorRepository, feriasRepository, passwordEncoder, clock, auditoria,
+                cargoRepository, null);
+    }
+
+    /** Retrocompatibilidade com testes unitários anteriores à V5. */
+    public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
+            SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
+            AuditoriaService auditoria) {
+        this(usuarioRepository, setorRepository, feriasRepository, passwordEncoder, clock, auditoria, null, null);
     }
 
     @Transactional
@@ -70,11 +92,14 @@ public class UsuarioService {
                 .senhaHash(passwordEncoder.encode(dto.senha()))
                 .perfil(dto.perfil())
                 .setor(buscarSetor(dto.setorId()))
+                .cargo(buscarCargo(dto.cargoId()))
                 .dataAdmissao(dto.dataAdmissao())
+                .deveTrocarSenha(true)
                 .build();
         Usuario salvo = usuarioRepository.save(usuario);
         auditoria.registrar(ator, AcaoAuditoria.USUARIO_CRIADO, ENTIDADE, salvo.getId(), dto.setorId(),
-                salvo.getNome() + " <" + salvo.getEmail() + "> perfil " + salvo.getPerfil());
+                salvo.getNome() + " <" + salvo.getEmail() + "> perfil " + salvo.getPerfil()
+                        + " (primeiro acesso pendente)");
         return UsuarioMapper.toResponse(salvo);
     }
 
@@ -154,9 +179,16 @@ public class UsuarioService {
         if (mudouSetor) {
             usuario.setSetor(buscarSetor(dto.setorId()));
         }
+        if (dto.cargoId() != null || cargoRepository != null) {
+            usuario.setCargo(buscarCargo(dto.cargoId()));
+        }
+        if (estaDesativando && sessaoService != null) {
+            sessaoService.revogarTodas(id);
+        }
         auditoria.registrar(ator, AcaoAuditoria.USUARIO_ATUALIZADO, ENTIDADE, id, dto.setorId(),
                 usuario.getNome() + ": perfil " + usuario.getPerfil() + ", ativo=" + usuario.getAtivo()
-                        + ", admissão=" + usuario.getDataAdmissao() + ", setor=" + dto.setorId());
+                        + ", admissão=" + usuario.getDataAdmissao() + ", setor=" + dto.setorId()
+                        + ", cargo=" + dto.cargoId());
         return UsuarioMapper.toResponse(usuario);
     }
 
@@ -164,8 +196,12 @@ public class UsuarioService {
     public void redefinirSenha(UsuarioPrincipal ator, Long id, RedefinirSenhaRequestDTO dto) {
         Usuario usuario = carregar(id);
         usuario.setSenhaHash(passwordEncoder.encode(dto.novaSenha()));
+        usuario.setDeveTrocarSenha(true);
+        if (sessaoService != null) {
+            sessaoService.revogarTodas(id);
+        }
         auditoria.registrar(ator, AcaoAuditoria.SENHA_REDEFINIDA, ENTIDADE, id, null,
-                "Senha de " + usuario.getNome() + " redefinida pelo administrador");
+                "Senha de " + usuario.getNome() + " redefinida pelo administrador (troca obrigatória no próximo login)");
     }
 
     private Usuario carregar(Long id) {
@@ -179,6 +215,21 @@ public class UsuarioService {
         }
         return setorRepository.findById(setorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + setorId));
+    }
+
+    private Cargo buscarCargo(Long cargoId) {
+        if (cargoId == null) {
+            return null;
+        }
+        if (cargoRepository == null) {
+            throw new IllegalStateException("CargoRepository não configurado.");
+        }
+        Cargo cargo = cargoRepository.findById(cargoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cargo não encontrado com ID: " + cargoId));
+        if (!Boolean.TRUE.equals(cargo.getAtivo())) {
+            throw BusinessException.conflito("CARGO_INATIVO", "O cargo selecionado está inativo.");
+        }
+        return cargo;
     }
 
     private String normalizarEmail(String email) {

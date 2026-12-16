@@ -154,4 +154,17 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
             """)
     List<SolicitacaoFerias> findAtivasComPeriodo(@Param("usuarioId") Long usuarioId,
             @Param("status") Collection<StatusFerias> status);
+
+    @Query("""
+            SELECT f FROM SolicitacaoFerias f
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
+            JOIN FETCH f.setor
+            WHERE f.setor.id = :setorId
+              AND f.status = api.system.feriaflow.model.enums.StatusFerias.APROVADA
+              AND f.dataFim >= :data
+            ORDER BY f.dataInicio ASC, f.id ASC
+            """)
+    List<SolicitacaoFerias> findAprovadasDoSetorAPartirDe(@Param("setorId") Long setorId,
+            @Param("data") LocalDate data);
 }

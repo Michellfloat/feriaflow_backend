@@ -21,7 +21,6 @@ public record UsuarioCreateRequestDTO(
         String email,
 
         @NotBlank(message = "A senha é obrigatória")
-        @Size(min = 8, max = 72, message = "A senha deve ter entre 8 e 72 caracteres")
         @SenhaForte
         String senha,
 
@@ -30,6 +29,19 @@ public record UsuarioCreateRequestDTO(
 
         Long setorId,
 
+        Long cargoId,
+
         @PastOrPresent(message = "A data de admissão não pode ser futura")
         LocalDate dataAdmissao) {
+
+    /** Retrocompatibilidade com chamadas anteriores à V5 (sem cargoId). */
+    public UsuarioCreateRequestDTO(String nome, String email, String senha, Perfil perfil, Long setorId,
+            LocalDate dataAdmissao) {
+        this(nome, email, senha, perfil, setorId, null, dataAdmissao);
+    }
+
+    /** Retrocompatibilidade com chamadas anteriores à V3. */
+    public UsuarioCreateRequestDTO(String nome, String email, String senha, Perfil perfil, Long setorId) {
+        this(nome, email, senha, perfil, setorId, null, null);
+    }
 }
