@@ -40,8 +40,6 @@ public class FeriasController {
         this.icsService = icsService;
     }
 
-    // ---- Do próprio usuário (qualquer perfil vinculado a um setor)
-
     @PostMapping
     public ResponseEntity<FeriasResponseDTO> solicitar(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @Valid @RequestBody SolicitarFeriasRequestDTO dto) {
@@ -57,7 +55,6 @@ public class FeriasController {
         return ResponseEntity.ok(feriasService.listarMinhas(usuario, status));
     }
 
-    /** Pré-validação (não cria nada): dias selecionados + se o período seria aceito. */
     @GetMapping("/verificar")
     public ResponseEntity<DisponibilidadeResponseDTO> verificar(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
@@ -65,20 +62,17 @@ public class FeriasController {
         return ResponseEntity.ok(feriasService.verificarDisponibilidade(usuario, inicio, fim));
     }
 
-    /** Saldo por período aquisitivo (CLT). {@code referencia} opcional: a data de início pretendida. */
     @GetMapping("/saldo")
     public ResponseEntity<SaldoFeriasResponseDTO> saldo(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referencia) {
         return ResponseEntity.ok(feriasService.saldo(usuario, referencia));
     }
 
-    /** Todas as minhas férias aprovadas em um .ics. */
     @GetMapping("/minhas.ics")
     public ResponseEntity<byte[]> minhasIcs(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         return IcsResponses.de(icsService.minhasFerias(usuario));
     }
 
-    /** Um pedido aprovado em .ics (dono, gestor do setor ou substituto). */
     @GetMapping("/{id}/ics")
     public ResponseEntity<byte[]> ics(@AuthenticationPrincipal UsuarioPrincipal usuario, @PathVariable Long id) {
         return IcsResponses.de(icsService.deUmPedido(usuario, id));
@@ -90,8 +84,6 @@ public class FeriasController {
         return ResponseEntity.ok(feriasService.cancelar(usuario, id));
     }
 
-    // ---- Gestor (dos seus setores) / Admin
-
     @GetMapping("/pendentes")
     public ResponseEntity<List<FeriasResponseDTO>> pendentes(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestParam(required = false) Long setorId) {
@@ -100,8 +92,9 @@ public class FeriasController {
 
     @PatchMapping("/{id}/aprovar")
     public ResponseEntity<FeriasResponseDTO> aprovar(@AuthenticationPrincipal UsuarioPrincipal usuario,
-            @PathVariable Long id) {
-        return ResponseEntity.ok(feriasService.aprovar(usuario, id));
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean forcarQuorum) {
+        return ResponseEntity.ok(feriasService.aprovar(usuario, id, forcarQuorum));
     }
 
     @PatchMapping("/{id}/rejeitar")

@@ -9,6 +9,13 @@ public final class FeriasMapper {
     }
 
     public static FeriasResponseDTO toResponse(SolicitacaoFerias f) {
+        return toResponse(f, null);
+    }
+
+    public static FeriasResponseDTO toResponse(SolicitacaoFerias f, String alertaQuorum) {
+        String cargoNome = (f.getUsuario() != null && f.getUsuario().getCargo() != null)
+                ? f.getUsuario().getCargo().getNome()
+                : null;
         return new FeriasResponseDTO(
                 f.getId(),
                 f.getUsuario().getId(),
@@ -21,6 +28,8 @@ public final class FeriasMapper {
                 f.getMotivoRejeicao(),
                 f.getDecididoPor() != null ? f.getDecididoPor().getNome() : null,
                 f.getDecididoEm(),
-                f.getCriadoEm());
+                f.getCriadoEm(),
+                cargoNome,
+                alertaQuorum);
     }
 }

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import api.system.feriaflow.dto.response.CicloTitularDTO;
 import api.system.feriaflow.dto.response.ElegivelRodizioDTO;
 import api.system.feriaflow.dto.response.FeriasRodizioItemDTO;
 import api.system.feriaflow.dto.response.PainelRodizioSetorDTO;
+import api.system.feriaflow.dto.response.QuorumCargoDTO;
 import api.system.feriaflow.dto.response.SetorResumoDTO;
 import api.system.feriaflow.dto.response.SubstituicaoRodizioResponseDTO;
 import api.system.feriaflow.exception.BusinessException;
@@ -45,21 +47,6 @@ import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import jakarta.persistence.EntityManager;
 
-/**
- * Regras da Escala Rodízio por setor:
- * <ul>
- *   <li>Apenas cargos de classe hierárquica estritamente inferior (nivelHierarquico maior) podem assumir pelo
- *       titular em férias (ex.: Classe II/III assumem por Classe I; Classe III assume por Classe II; jamais
- *       superior assume por inferior ou mesma classe assume por mesma classe).</li>
- *   <li>Apenas 1 servidor substituto ativo por período de férias.</li>
- *   <li>O ciclo de rodízio é controlado individualmente por titular: quem já assumiu por {@code O} não pode
- *       assumir novamente por {@code O} até que todos os demais elegíveis do setor tenham assumido por
- *       {@code O} (quando o ciclo reinicia automaticamente). Assumir por {@code O} não impede assumir por
- *       outro titular (ex.: {@code ANC}).</li>
- *   <li>Um servidor não pode estar de férias (aprovadas ou pendentes) e assumir substituição no mesmo
- *       período.</li>
- * </ul>
- */
 @Service
 public class EscalaRodizioService {
 
@@ -76,11 +63,14 @@ public class EscalaRodizioService {
     private final AuditoriaService auditoria;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final QuorumSetorService quorumService;
 
+    @Autowired
     public EscalaRodizioService(SubstituicaoRodizioRepository substituicaoRepository,
             SolicitacaoFeriasRepository feriasRepository, UsuarioRepository usuarioRepository,
             SetorRepository setorRepository, CargoRepository cargoRepository, AutorizacaoService autorizacao,
-            AuditoriaService auditoria, EntityManager entityManager, Clock clock) {
+            AuditoriaService auditoria, EntityManager entityManager, Clock clock,
+            QuorumSetorService quorumService) {
         this.substituicaoRepository = substituicaoRepository;
         this.feriasRepository = feriasRepository;
         this.usuarioRepository = usuarioRepository;
@@ -90,6 +80,16 @@ public class EscalaRodizioService {
         this.auditoria = auditoria;
         this.entityManager = entityManager;
         this.clock = clock;
+        this.quorumService = quorumService;
+    }
+
+    /** Retrocompatibilidade com testes anteriores à V7. */
+    public EscalaRodizioService(SubstituicaoRodizioRepository substituicaoRepository,
+            SolicitacaoFeriasRepository feriasRepository, UsuarioRepository usuarioRepository,
+            SetorRepository setorRepository, CargoRepository cargoRepository, AutorizacaoService autorizacao,
+            AuditoriaService auditoria, EntityManager entityManager, Clock clock) {
+        this(substituicaoRepository, feriasRepository, usuarioRepository, setorRepository, cargoRepository,
+                autorizacao, auditoria, entityManager, clock, null);
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +129,8 @@ public class EscalaRodizioService {
                 .map(CargoResponseDTO::de)
                 .toList();
 
+        List<QuorumCargoDTO> quoruns = quorumService != null ? quorumService.listarDoSetor(setorId) : List.of();
+
         List<Usuario> membros = usuarioRepository.findAtivosPorSetorComCargo(setorId);
         List<Usuario> comCargo = membros.stream()
                 .filter(u -> u.getCargo() != null && Boolean.TRUE.equals(u.getCargo().getAtivo()))
@@ -136,7 +138,6 @@ public class EscalaRodizioService {
                         .thenComparing(Usuario::getNome))
                 .toList();
 
-        // Calcula o estado do ciclo atual de cada titular que possui pelo menos 1 subordinado elegível no setor
         Map<Long, EstadoCiclo> estadoPorTitular = new LinkedHashMap<>();
         List<CicloTitularDTO> ciclosPorTitular = new ArrayList<>();
 
@@ -249,6 +250,7 @@ public class EscalaRodizioService {
                 setor.getNome(),
                 podeGerenciar,
                 cargos,
+                quoruns,
                 ciclosPorTitular,
                 feriasElegiveis,
                 historico);
@@ -309,7 +311,6 @@ public class EscalaRodizioService {
                     "O servidor substituto não possui cargo hierárquico ativo configurado.");
         }
 
-        // Regra central: apenas classes estritamente inferiores (nivel maior) assumem por classes superiores
         if (cargoSubstituto.getNivelHierarquico() <= cargoTitular.getNivelHierarquico()) {
             throw BusinessException.conflito("HIERARQUIA_INVALIDA", String.format(
                     "Hierarquia inválida: %s (%s) não pode substituir %s (%s). Apenas cargos de classe inferior "
@@ -317,7 +318,6 @@ public class EscalaRodizioService {
                     substituto.getNome(), cargoSubstituto.getNome(), titular.getNome(), cargoTitular.getNome()));
         }
 
-        // Regra de incompatibilidade com férias próprias
         if (feriasRepository.existeSobreposicaoDoUsuario(substituto.getId(), FERIAS_ATIVAS, ferias.getDataInicio(),
                 ferias.getDataFim())) {
             throw BusinessException.conflito("SUBSTITUTO_EM_FERIAS", String.format(
@@ -327,14 +327,12 @@ public class EscalaRodizioService {
                     ferias.getDataFim().format(DATA_BR)));
         }
 
-        // Regra de exclusividade no período
         if (substituicaoRepository.existeSubstituicaoAtivaSobreposta(substituto.getId(), ferias.getDataInicio(),
                 ferias.getDataFim())) {
             throw BusinessException.conflito("SUBSTITUTO_INDISPONIVEL_NO_PERIODO",
                     substituto.getNome() + " já está substituindo outro titular neste mesmo período.");
         }
 
-        // Regra do ciclo por titular
         List<Usuario> subordinadosDoSetor = usuarioRepository.findAtivosPorSetorComCargo(setorId).stream()
                 .filter(u -> !u.getId().equals(titular.getId()))
                 .filter(u -> u.getCargo() != null && Boolean.TRUE.equals(u.getCargo().getAtivo()))
@@ -406,7 +404,17 @@ public class EscalaRodizioService {
         return SubstituicaoRodizioResponseDTO.de(sub);
     }
 
-    // ------------------------------------------------------------------ regras internas
+    public void exigirVisualizacaoDoSetor(UsuarioPrincipal principal, Long setorId) {
+        if (autorizacao.podeGerirSetor(principal, setorId)) {
+            return;
+        }
+        boolean pertenceAoSetor = usuarioRepository.findByIdComSetor(principal.id())
+                .map(u -> u.getSetor() != null && u.getSetor().getId().equals(setorId))
+                .orElse(false);
+        if (!pertenceAoSetor) {
+            throw new AccessDeniedException("Usuário não tem acesso à Escala Rodízio do setor " + setorId);
+        }
+    }
 
     private record EstadoCiclo(int cicloEfetivo, Set<Long> assumiramNoCiclo) {
     }
@@ -423,7 +431,6 @@ public class EscalaRodizioService {
             idsElegiveis.add(u.getId());
         }
 
-        // Quando todos os elegíveis atuais do setor já assumiram pelo titular, reinicia automaticamente para o próximo ciclo
         if (!idsElegiveis.isEmpty() && jaAssumiram.containsAll(idsElegiveis)) {
             return new EstadoCiclo(cicloAtual + 1, Set.of());
         }
@@ -438,18 +445,6 @@ public class EscalaRodizioService {
             return "Já está substituindo outro titular neste período";
         }
         return null;
-    }
-
-    private void exigirVisualizacaoDoSetor(UsuarioPrincipal principal, Long setorId) {
-        if (autorizacao.podeGerirSetor(principal, setorId)) {
-            return;
-        }
-        boolean pertenceAoSetor = usuarioRepository.findByIdComSetor(principal.id())
-                .map(u -> u.getSetor() != null && u.getSetor().getId().equals(setorId))
-                .orElse(false);
-        if (!pertenceAoSetor) {
-            throw new AccessDeniedException("Usuário não tem acesso à Escala Rodízio do setor " + setorId);
-        }
     }
 
     private Setor travarSetor(Long setorId) {
