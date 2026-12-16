@@ -40,7 +40,6 @@ import jakarta.persistence.criteria.Predicate;
 public class UsuarioService {
 
     private static final String ENTIDADE = "Usuario";
-
     private static final int TAMANHO_MAXIMO_PAGINA = 100;
 
     private final UsuarioRepository usuarioRepository;
@@ -50,11 +49,12 @@ public class UsuarioService {
     private final Clock clock;
     private final AuditoriaService auditoria;
     private final CargoRepository cargoRepository;
+    private final SessaoService sessaoService;
 
     @Autowired
     public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
             SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
-            AuditoriaService auditoria, CargoRepository cargoRepository) {
+            AuditoriaService auditoria, CargoRepository cargoRepository, SessaoService sessaoService) {
         this.usuarioRepository = usuarioRepository;
         this.setorRepository = setorRepository;
         this.feriasRepository = feriasRepository;
@@ -62,13 +62,22 @@ public class UsuarioService {
         this.clock = clock;
         this.auditoria = auditoria;
         this.cargoRepository = cargoRepository;
+        this.sessaoService = sessaoService;
+    }
+
+    /** Retrocompatibilidade com testes unitários da V5. */
+    public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
+            SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
+            AuditoriaService auditoria, CargoRepository cargoRepository) {
+        this(usuarioRepository, setorRepository, feriasRepository, passwordEncoder, clock, auditoria,
+                cargoRepository, null);
     }
 
     /** Retrocompatibilidade com testes unitários anteriores à V5. */
     public UsuarioService(UsuarioRepository usuarioRepository, SetorRepository setorRepository,
             SolicitacaoFeriasRepository feriasRepository, PasswordEncoder passwordEncoder, Clock clock,
             AuditoriaService auditoria) {
-        this(usuarioRepository, setorRepository, feriasRepository, passwordEncoder, clock, auditoria, null);
+        this(usuarioRepository, setorRepository, feriasRepository, passwordEncoder, clock, auditoria, null, null);
     }
 
     @Transactional
@@ -85,10 +94,12 @@ public class UsuarioService {
                 .setor(buscarSetor(dto.setorId()))
                 .cargo(buscarCargo(dto.cargoId()))
                 .dataAdmissao(dto.dataAdmissao())
+                .deveTrocarSenha(true)
                 .build();
         Usuario salvo = usuarioRepository.save(usuario);
         auditoria.registrar(ator, AcaoAuditoria.USUARIO_CRIADO, ENTIDADE, salvo.getId(), dto.setorId(),
-                salvo.getNome() + " <" + salvo.getEmail() + "> perfil " + salvo.getPerfil());
+                salvo.getNome() + " <" + salvo.getEmail() + "> perfil " + salvo.getPerfil()
+                        + " (primeiro acesso pendente)");
         return UsuarioMapper.toResponse(salvo);
     }
 
@@ -171,6 +182,9 @@ public class UsuarioService {
         if (dto.cargoId() != null || cargoRepository != null) {
             usuario.setCargo(buscarCargo(dto.cargoId()));
         }
+        if (estaDesativando && sessaoService != null) {
+            sessaoService.revogarTodas(id);
+        }
         auditoria.registrar(ator, AcaoAuditoria.USUARIO_ATUALIZADO, ENTIDADE, id, dto.setorId(),
                 usuario.getNome() + ": perfil " + usuario.getPerfil() + ", ativo=" + usuario.getAtivo()
                         + ", admissão=" + usuario.getDataAdmissao() + ", setor=" + dto.setorId()
@@ -182,8 +196,12 @@ public class UsuarioService {
     public void redefinirSenha(UsuarioPrincipal ator, Long id, RedefinirSenhaRequestDTO dto) {
         Usuario usuario = carregar(id);
         usuario.setSenhaHash(passwordEncoder.encode(dto.novaSenha()));
+        usuario.setDeveTrocarSenha(true);
+        if (sessaoService != null) {
+            sessaoService.revogarTodas(id);
+        }
         auditoria.registrar(ator, AcaoAuditoria.SENHA_REDEFINIDA, ENTIDADE, id, null,
-                "Senha de " + usuario.getNome() + " redefinida pelo administrador");
+                "Senha de " + usuario.getNome() + " redefinida pelo administrador (troca obrigatória no próximo login)");
     }
 
     private Usuario carregar(Long id) {

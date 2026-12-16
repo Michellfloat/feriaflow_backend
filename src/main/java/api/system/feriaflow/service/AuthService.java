@@ -14,6 +14,7 @@ import api.system.feriaflow.config.AppProperties;
 import api.system.feriaflow.dto.request.AlterarSenhaRequestDTO;
 import api.system.feriaflow.dto.request.LoginRequestDTO;
 import api.system.feriaflow.dto.request.PerfilUpdateRequestDTO;
+import api.system.feriaflow.dto.request.PrimeiroAcessoRequestDTO;
 import api.system.feriaflow.dto.request.RegistroRequestDTO;
 import api.system.feriaflow.dto.response.AuthConfigResponseDTO;
 import api.system.feriaflow.dto.response.LoginResponseDTO;
@@ -26,6 +27,8 @@ import api.system.feriaflow.model.enums.AcaoAuditoria;
 import api.system.feriaflow.model.enums.Perfil;
 import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.security.JwtService;
+import api.system.feriaflow.security.UsuarioPrincipal;
+import api.system.feriaflow.security.ValidadorSenha;
 
 @Service
 public class AuthService {
@@ -34,14 +37,13 @@ public class AuthService {
 
     /** Data URI de imagem aceita como foto de perfil. */
     private static final Pattern FOTO = Pattern.compile("^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$");
-    private static final int FOTO_MAX_CARACTERES = 300_000; // ~220 KB de imagem; o front reduz para ~256 px
+    private static final int FOTO_MAX_CARACTERES = 300_000;
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AppProperties props;
     private final AuditoriaService auditoria;
-    /** Usado para gastar o mesmo tempo de BCrypt quando o e-mail não existe (evita enumeração por timing). */
     private final String hashFalso;
 
     public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
@@ -58,25 +60,29 @@ public class AuthService {
         return new AuthConfigResponseDTO(props.registroPublico().habilitado());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResponseDTO login(LoginRequestDTO dto) {
-        Usuario usuario = usuarioRepository.findByEmailComSetor(dto.email().trim()).orElse(null);
+        String email = dto.email().trim().toLowerCase();
+        Usuario usuario = usuarioRepository.findByEmailComSetor(email).orElse(null);
 
         String hash = usuario != null ? usuario.getSenhaHash() : hashFalso;
         boolean senhaConfere = passwordEncoder.matches(dto.senha(), hash);
 
-        // Mesma mensagem para e-mail inexistente, senha errada e usuário inativo.
         if (usuario == null || !senhaConfere || !Boolean.TRUE.equals(usuario.getAtivo())) {
             log.warn("Falha de login para o e-mail informado");
+            String motivo = usuario == null ? "E-mail não cadastrado"
+                    : (!Boolean.TRUE.equals(usuario.getAtivo()) ? "Usuário inativo" : "Senha incorreta");
+            auditoria.registrarEventoSeguranca(usuario != null ? usuario.getId() : null, email,
+                    AcaoAuditoria.LOGIN_FALHA, "Usuario", usuario != null ? usuario.getId() : null,
+                    "Tentativa de login recusada (" + motivo + ")");
             throw new BadCredentialsException("E-mail ou senha inválidos.");
         }
+
+        auditoria.registrar(UsuarioPrincipal.de(usuario), AcaoAuditoria.LOGIN_SUCESSO, "Usuario", usuario.getId(),
+                usuario.getSetor() != null ? usuario.getSetor().getId() : null, "Login realizado com sucesso");
         return respostaDeLogin(usuario);
     }
 
-    /**
-     * Cadastro público. Cria SEMPRE um COLABORADOR sem setor e sem data de admissão: não consegue solicitar férias
-     * até o RH vinculá-lo a um setor, de modo que o auto-cadastro não concede nenhum acesso a dados de terceiros.
-     */
     @Transactional
     public LoginResponseDTO registrar(RegistroRequestDTO dto) {
         if (!props.registroPublico().habilitado()) {
@@ -96,6 +102,7 @@ public class AuthService {
                 .email(email)
                 .senhaHash(passwordEncoder.encode(dto.senha()))
                 .perfil(Perfil.COLABORADOR)
+                .deveTrocarSenha(false)
                 .build());
         auditoria.registrar(null, AcaoAuditoria.USUARIO_REGISTRADO, "Usuario", salvo.getId(), null,
                 salvo.getNome() + " <" + salvo.getEmail() + "> (cadastro público)");
@@ -139,7 +146,31 @@ public class AuthService {
         if (!passwordEncoder.matches(dto.senhaAtual(), usuario.getSenhaHash())) {
             throw new BusinessException("A senha atual está incorreta.");
         }
+        ValidadorSenha.validar(dto.novaSenha());
         usuario.setSenhaHash(passwordEncoder.encode(dto.novaSenha()));
+        usuario.setDeveTrocarSenha(false);
+        auditoria.registrar(UsuarioPrincipal.de(usuario), AcaoAuditoria.SENHA_ALTERADA, "Usuario", usuario.getId(),
+                usuario.getSetor() != null ? usuario.getSetor().getId() : null,
+                "Senha alterada pelo próprio usuário");
+    }
+
+    @Transactional
+    public UsuarioResponseDTO concluirPrimeiroAcesso(Long usuarioId, PrimeiroAcessoRequestDTO dto) {
+        if (!dto.novaSenha().equals(dto.confirmarSenha())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "SENHAS_DIFERENTES",
+                    "A confirmação da senha não confere.");
+        }
+        ValidadorSenha.validar(dto.novaSenha());
+        Usuario usuario = carregar(usuarioId);
+        if (passwordEncoder.matches(dto.novaSenha(), usuario.getSenhaHash())) {
+            throw new BusinessException("A nova senha deve ser diferente da senha temporária.");
+        }
+        usuario.setSenhaHash(passwordEncoder.encode(dto.novaSenha()));
+        usuario.setDeveTrocarSenha(false);
+        auditoria.registrar(UsuarioPrincipal.de(usuario), AcaoAuditoria.PRIMEIRO_ACESSO_CONCLUIDO,
+                "Usuario", usuario.getId(), usuario.getSetor() != null ? usuario.getSetor().getId() : null,
+                "Senha definitiva cadastrada no primeiro acesso");
+        return UsuarioMapper.toResponseComFoto(usuario);
     }
 
     private LoginResponseDTO respostaDeLogin(Usuario usuario) {

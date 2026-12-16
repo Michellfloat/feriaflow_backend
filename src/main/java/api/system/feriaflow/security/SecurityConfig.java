@@ -31,7 +31,7 @@ public class SecurityConfig {
             UsuarioRepository usuarioRepository, SecurityErrorHandlers errorHandlers) throws Exception {
 
         http
-                .csrf(AbstractHttpConfigurer::disable) // API stateless com Bearer token (sem cookies de sessão)
+                .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers
@@ -39,14 +39,16 @@ public class SecurityConfig {
                         .contentTypeOptions(Customizer.withDefaults()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Autenticação e cadastro público (o toggle app.registro-publico.habilitado é validado no AuthService)
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registrar", "/api/auth/refresh", "/api/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/login",
+                                "/api/auth/registrar",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
+                                "/api/auth/esqueci-senha",
+                                "/api/auth/redefinir-senha").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
-                        // Saúde da aplicação (somente leitura, sem detalhes)
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
-                        // Documentação OpenAPI / Swagger
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Demais rotas exigem JWT válido (regras por perfil ficam via @PreAuthorize e nos Services)
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errorHandlers)
@@ -60,8 +62,8 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(AppProperties props) {
         CorsConfiguration cfg = new CorsConfiguration();
-        cfg.setAllowedOrigins(props.cors().allowedOrigins()); // lista explícita: com credenciais, '*' é proibido
-        cfg.setAllowCredentials(true); // necessário para o navegador enviar/receber o cookie do refresh token
+        cfg.setAllowedOrigins(props.cors().allowedOrigins());
+        cfg.setAllowCredentials(true);
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         cfg.setExposedHeaders(List.of("Location", "Content-Disposition"));

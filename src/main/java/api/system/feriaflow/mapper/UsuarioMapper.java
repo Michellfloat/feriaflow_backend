@@ -31,6 +31,7 @@ public final class UsuarioMapper {
                 u.getAtivo(),
                 u.getDataAdmissao(),
                 comFoto ? u.getFoto() : null,
-                u.getCriadoEm());
+                u.getCriadoEm(),
+                Boolean.TRUE.equals(u.getDeveTrocarSenha()));
     }
 }
