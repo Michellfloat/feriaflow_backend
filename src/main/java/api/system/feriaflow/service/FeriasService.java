@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -66,13 +67,15 @@ public class FeriasService {
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher eventos;
     private final SubstituicaoRodizioRepository substituicaoRepository;
+    private final QuorumSetorService quorumService;
 
     @Autowired
     public FeriasService(SolicitacaoFeriasRepository feriasRepository, SetorRepository setorRepository,
             UsuarioRepository usuarioRepository, AutorizacaoService autorizacao, AppProperties props, Clock clock,
             EntityManager entityManager, RegrasCltService regrasClt, FeriadoService feriados,
             AuditoriaService auditoria, ApplicationEventPublisher eventos,
-            SubstituicaoRodizioRepository substituicaoRepository) {
+            SubstituicaoRodizioRepository substituicaoRepository,
+            QuorumSetorService quorumService) {
         this.feriasRepository = feriasRepository;
         this.setorRepository = setorRepository;
         this.usuarioRepository = usuarioRepository;
@@ -85,6 +88,17 @@ public class FeriasService {
         this.auditoria = auditoria;
         this.eventos = eventos;
         this.substituicaoRepository = substituicaoRepository;
+        this.quorumService = quorumService;
+    }
+
+    /** Retrocompatibilidade com testes unitários anteriores à V7. */
+    public FeriasService(SolicitacaoFeriasRepository feriasRepository, SetorRepository setorRepository,
+            UsuarioRepository usuarioRepository, AutorizacaoService autorizacao, AppProperties props, Clock clock,
+            EntityManager entityManager, RegrasCltService regrasClt, FeriadoService feriados,
+            AuditoriaService auditoria, ApplicationEventPublisher eventos,
+            SubstituicaoRodizioRepository substituicaoRepository) {
+        this(feriasRepository, setorRepository, usuarioRepository, autorizacao, props, clock, entityManager,
+                regrasClt, feriados, auditoria, eventos, substituicaoRepository, null);
     }
 
     /** Retrocompatibilidade com testes unitários anteriores à V5. */
@@ -93,7 +107,7 @@ public class FeriasService {
             EntityManager entityManager, RegrasCltService regrasClt, FeriadoService feriados,
             AuditoriaService auditoria, ApplicationEventPublisher eventos) {
         this(feriasRepository, setorRepository, usuarioRepository, autorizacao, props, clock, entityManager,
-                regrasClt, feriados, auditoria, eventos, null);
+                regrasClt, feriados, auditoria, eventos, null, null);
     }
 
     // ------------------------------------------------------------------ colaborador
@@ -104,7 +118,6 @@ public class FeriasService {
         Long setorId = setorIdDe(usuario);
         validarPeriodo(dto.dataInicio(), dto.dataFim());
 
-        // Rede (BrasilAPI) só ANTES do lock.
         Set<LocalDate> feriadosProximos = feriados.datasEntre(dto.dataInicio(), dto.dataInicio().plusDays(2));
 
         Setor setor = travarSetor(setorId);
@@ -114,6 +127,10 @@ public class FeriasService {
         LocalDate periodoAquisitivo = regrasClt.validar(usuario, dto.dataInicio(), dto.dataFim(), feriadosProximos);
         validarLimiteDoSetor(setor, dto.dataInicio(), dto.dataFim(), null);
 
+        Optional<String> avisoQuorum = quorumService != null
+                ? quorumService.verificarViolacao(setor, usuario, dto.dataInicio(), dto.dataFim(), null)
+                : Optional.empty();
+
         SolicitacaoFerias salva = feriasRepository.save(SolicitacaoFerias.builder()
                 .usuario(usuario)
                 .setor(setor)
@@ -122,8 +139,11 @@ public class FeriasService {
                 .periodoAquisitivoInicio(periodoAquisitivo)
                 .build());
 
+        String detalheAuditoria = descrever(salva)
+                + avisoQuorum.map(msg -> " | [AVISO DE QUÓRUM: " + msg + "]").orElse("");
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_SOLICITADA, ENTIDADE, salva.getId(), setorId,
-                descrever(salva));
+                detalheAuditoria);
+
         List<Pessoa> responsaveis = autorizacao.responsaveis(setor).stream()
                 .filter(u -> !u.getId().equals(usuario.getId()))
                 .map(u -> new Pessoa(u.getNome(), u.getEmail())).toList();
@@ -131,7 +151,7 @@ public class FeriasService {
 
         log.info("Férias {} solicitadas por usuário {} (setor {}): {} a {}", salva.getId(), usuario.getId(), setorId,
                 dto.dataInicio(), dto.dataFim());
-        return FeriasMapper.toResponse(salva);
+        return FeriasMapper.toResponse(salva, avisoQuorum.orElse(null));
     }
 
     public DisponibilidadeResponseDTO verificarDisponibilidade(UsuarioPrincipal principal, LocalDate inicio,
@@ -151,9 +171,12 @@ public class FeriasService {
             Setor setor = setorRepository.findById(setorId)
                     .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado."));
             validarLimiteDoSetor(setor, inicio, fim, null);
-            return new DisponibilidadeResponseDTO(inicio, fim, dias, true, null, null);
+            String alertaQuorum = quorumService != null
+                    ? quorumService.verificarViolacao(setor, usuario, inicio, fim, null).orElse(null)
+                    : null;
+            return new DisponibilidadeResponseDTO(inicio, fim, dias, true, null, null, alertaQuorum);
         } catch (BusinessException e) {
-            return new DisponibilidadeResponseDTO(inicio, fim, dias, false, e.getCodigo(), e.getMessage());
+            return new DisponibilidadeResponseDTO(inicio, fim, dias, false, e.getCodigo(), e.getMessage(), null);
         }
     }
 
@@ -162,7 +185,6 @@ public class FeriasService {
         return saldoDe(principal.id(), referencia);
     }
 
-    /** Saldo de qualquer usuário (a autorização — ADMIN — é feita no controller). */
     @Transactional(readOnly = true)
     public SaldoFeriasResponseDTO saldoDe(Long usuarioId, LocalDate referencia) {
         Usuario usuario = usuarioRepository.findById(usuarioId)
@@ -189,7 +211,6 @@ public class FeriasService {
         SolicitacaoFerias ferias = carregarSolicitacao(id);
         ferias.cancelar();
 
-        // Se havia substituição ativa na Escala Rodízio para estas férias, encerra-a sem consumir o ciclo do substituto
         if (substituicaoRepository != null) {
             substituicaoRepository.findAtivaPorFeriasId(id).ifPresent(sub -> {
                 sub.setStatus(StatusSubstituicao.CANCELADA);
@@ -217,11 +238,22 @@ public class FeriasService {
             Set<Long> setores = autorizacao.setoresGeridos(principal);
             pendentes = setores.isEmpty() ? List.of() : feriasRepository.findPendentesDosSetores(setores);
         }
-        return pendentes.stream().map(FeriasMapper::toResponse).toList();
+        return pendentes.stream().map(f -> {
+            String alertaQuorum = quorumService != null
+                    ? quorumService.verificarViolacao(f.getSetor(), f.getUsuario(), f.getDataInicio(),
+                            f.getDataFim(), f.getId()).orElse(null)
+                    : null;
+            return FeriasMapper.toResponse(f, alertaQuorum);
+        }).toList();
     }
 
     @Transactional
     public FeriasResponseDTO aprovar(UsuarioPrincipal principal, Long id) {
+        return aprovar(principal, id, false);
+    }
+
+    @Transactional
+    public FeriasResponseDTO aprovar(UsuarioPrincipal principal, Long id, boolean forcarQuorum) {
         Long setorId = setorIdDaSolicitacao(id);
         autorizacao.exigirGestaoDoSetor(principal, setorId);
         Setor setor = travarSetor(setorId);
@@ -239,12 +271,24 @@ public class FeriasService {
         validarConflitoComRodizioAtivo(ferias.getUsuario().getId(), ferias.getDataInicio(), ferias.getDataFim());
         validarLimiteDoSetor(setor, ferias.getDataInicio(), ferias.getDataFim(), ferias.getId());
 
+        Optional<String> violacaoQuorum = quorumService != null
+                ? quorumService.verificarViolacao(setor, ferias.getUsuario(), ferias.getDataInicio(),
+                        ferias.getDataFim(), ferias.getId())
+                : Optional.empty();
+
+        if (violacaoQuorum.isPresent() && !forcarQuorum) {
+            throw BusinessException.conflito("QUORUM_MINIMO_VIOLADO", violacaoQuorum.get());
+        }
+
         Usuario decisor = carregarUsuario(principal.id());
         ferias.aprovar(decisor, LocalDateTime.now(clock));
 
-        auditoria.registrar(principal, AcaoAuditoria.FERIAS_APROVADA, ENTIDADE, id, setorId, descrever(ferias));
+        String detalheAuditoria = descrever(ferias)
+                + violacaoQuorum.map(msg -> " | [EXCEÇÃO DE QUÓRUM: " + msg + "]").orElse("");
+        auditoria.registrar(principal, AcaoAuditoria.FERIAS_APROVADA, ENTIDADE, id, setorId, detalheAuditoria);
+
         publicar(Tipo.APROVADA, ferias, List.of(pessoa(ferias.getUsuario())), decisor.getNome(), null);
-        log.info("Férias {} APROVADAS por usuário {}", id, principal.id());
+        log.info("Férias {} APROVADAS por usuário {} (forcarQuorum={})", id, principal.id(), forcarQuorum);
         return FeriasMapper.toResponse(ferias);
     }
 

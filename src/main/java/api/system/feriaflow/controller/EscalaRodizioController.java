@@ -8,17 +8,21 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import api.system.feriaflow.dto.request.AtualizarQuorumSetorRequestDTO;
 import api.system.feriaflow.dto.request.CancelarSubstituicaoRequestDTO;
 import api.system.feriaflow.dto.request.DesignarSubstitutoRequestDTO;
 import api.system.feriaflow.dto.response.PainelRodizioSetorDTO;
+import api.system.feriaflow.dto.response.QuorumCargoDTO;
 import api.system.feriaflow.dto.response.SetorResumoDTO;
 import api.system.feriaflow.dto.response.SubstituicaoRodizioResponseDTO;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.EscalaRodizioService;
+import api.system.feriaflow.service.QuorumSetorService;
 import jakarta.validation.Valid;
 
 @RestController
@@ -26,9 +30,11 @@ import jakarta.validation.Valid;
 public class EscalaRodizioController {
 
     private final EscalaRodizioService rodizioService;
+    private final QuorumSetorService quorumService;
 
-    public EscalaRodizioController(EscalaRodizioService rodizioService) {
+    public EscalaRodizioController(EscalaRodizioService rodizioService, QuorumSetorService quorumService) {
         this.rodizioService = rodizioService;
+        this.quorumService = quorumService;
     }
 
     @GetMapping("/setores-disponiveis")
@@ -41,6 +47,19 @@ public class EscalaRodizioController {
     public ResponseEntity<PainelRodizioSetorDTO> painelDoSetor(@AuthenticationPrincipal UsuarioPrincipal principal,
             @PathVariable Long setorId) {
         return ResponseEntity.ok(rodizioService.painelDoSetor(principal, setorId));
+    }
+
+    @GetMapping("/setores/{setorId}/quorum")
+    public ResponseEntity<List<QuorumCargoDTO>> listarQuorum(@AuthenticationPrincipal UsuarioPrincipal principal,
+            @PathVariable Long setorId) {
+        rodizioService.exigirVisualizacaoDoSetor(principal, setorId);
+        return ResponseEntity.ok(quorumService.listarDoSetor(setorId));
+    }
+
+    @PutMapping("/setores/{setorId}/quorum")
+    public ResponseEntity<List<QuorumCargoDTO>> atualizarQuorum(@AuthenticationPrincipal UsuarioPrincipal principal,
+            @PathVariable Long setorId, @Valid @RequestBody AtualizarQuorumSetorRequestDTO dto) {
+        return ResponseEntity.ok(quorumService.atualizar(principal, setorId, dto));
     }
 
     @PostMapping("/setores/{setorId}/designar")

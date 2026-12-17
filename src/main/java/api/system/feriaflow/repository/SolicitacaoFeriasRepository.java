@@ -23,7 +23,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.id = :id
@@ -32,7 +33,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.usuario.id = :usuarioId
@@ -42,7 +44,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.usuario.id = :usuarioId
@@ -54,7 +57,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.setor.id IN :setorIds
@@ -65,7 +69,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.status = api.system.feriaflow.model.enums.StatusFerias.PENDENTE
@@ -75,7 +80,8 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
 
     @Query("""
             SELECT f FROM SolicitacaoFerias f
-            JOIN FETCH f.usuario
+            JOIN FETCH f.usuario u
+            LEFT JOIN FETCH u.cargo
             JOIN FETCH f.setor
             LEFT JOIN FETCH f.decididoPor
             WHERE f.setor.id = :setorId
@@ -86,6 +92,23 @@ public interface SolicitacaoFeriasRepository extends JpaRepository<SolicitacaoFe
             """)
     List<SolicitacaoFerias> buscarPorSetorEPeriodo(@Param("setorId") Long setorId,
             @Param("status") Collection<StatusFerias> status, @Param("inicio") LocalDate inicio,
+            @Param("fim") LocalDate fim);
+
+    @Query("""
+            SELECT f FROM SolicitacaoFerias f
+            JOIN FETCH f.usuario u
+            JOIN FETCH u.cargo c
+            WHERE f.setor.id = :setorId
+              AND f.status = api.system.feriaflow.model.enums.StatusFerias.APROVADA
+              AND c.id = :cargoId
+              AND f.dataInicio <= :fim
+              AND f.dataFim >= :inicio
+            ORDER BY f.dataInicio ASC, f.id ASC
+            """)
+    List<SolicitacaoFerias> buscarAprovadasPorSetorCargoEPeriodo(
+            @Param("setorId") Long setorId,
+            @Param("cargoId") Long cargoId,
+            @Param("inicio") LocalDate inicio,
             @Param("fim") LocalDate fim);
 
     @Query("""
