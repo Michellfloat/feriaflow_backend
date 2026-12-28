@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -53,6 +54,8 @@ public class FeriasService {
     private static final Set<StatusFerias> ATIVAS = EnumSet.of(StatusFerias.PENDENTE, StatusFerias.APROVADA);
     private static final Set<StatusFerias> SOMENTE_APROVADAS = EnumSet.of(StatusFerias.APROVADA);
     private static final long MAX_DIAS_CALENDARIO = 366;
+    private static final int MIN_JUSTIFICATIVA_QUORUM = 10;
+    private static final int MAX_JUSTIFICATIVA_QUORUM = 500;
     private static final String ENTIDADE = "SolicitacaoFerias";
 
     private final SolicitacaoFeriasRepository feriasRepository;
@@ -213,9 +216,21 @@ public class FeriasService {
 
         if (substituicaoRepository != null) {
             substituicaoRepository.findAtivaPorFeriasId(id).ifPresent(sub -> {
+                Usuario cancelador = usuarioRepository.findById(principal.id()).orElse(null);
                 sub.setStatus(StatusSubstituicao.CANCELADA);
+                sub.setCanceladoPor(cancelador);
                 sub.setCanceladoEm(LocalDateTime.now(clock));
                 sub.setMotivoCancelamento("Período de férias do titular cancelado");
+
+                String nomeTitular = sub.getTitular() != null ? sub.getTitular().getNome() : ferias.getUsuario().getNome();
+                String nomeSubstituto = sub.getSubstituto() != null ? sub.getSubstituto().getNome() : "Substituto";
+                LocalDate inicioSub = sub.getDataInicio() != null ? sub.getDataInicio() : ferias.getDataInicio();
+                LocalDate fimSub = sub.getDataFim() != null ? sub.getDataFim() : ferias.getDataFim();
+
+                auditoria.registrar(principal, AcaoAuditoria.RODIZIO_CANCELADO, "SubstituicaoRodizio", sub.getId(),
+                        setorId,
+                        String.format("Cancelamento automático: férias do titular canceladas (%s por %s, %s a %s)",
+                                nomeTitular, nomeSubstituto, inicioSub.format(DATA_BR), fimSub.format(DATA_BR)));
             });
         }
 
@@ -238,22 +253,27 @@ public class FeriasService {
             Set<Long> setores = autorizacao.setoresGeridos(principal);
             pendentes = setores.isEmpty() ? List.of() : feriasRepository.findPendentesDosSetores(setores);
         }
-        return pendentes.stream().map(f -> {
-            String alertaQuorum = quorumService != null
-                    ? quorumService.verificarViolacao(f.getSetor(), f.getUsuario(), f.getDataInicio(),
-                            f.getDataFim(), f.getId()).orElse(null)
-                    : null;
-            return FeriasMapper.toResponse(f, alertaQuorum);
-        }).toList();
+        Map<Long, String> alertasPorId = quorumService != null
+                ? quorumService.avaliarPendentesEmLote(pendentes)
+                : Map.of();
+        return pendentes.stream()
+                .map(f -> FeriasMapper.toResponse(f, alertasPorId.get(f.getId())))
+                .toList();
     }
 
     @Transactional
     public FeriasResponseDTO aprovar(UsuarioPrincipal principal, Long id) {
-        return aprovar(principal, id, false);
+        return aprovar(principal, id, false, null);
     }
 
     @Transactional
     public FeriasResponseDTO aprovar(UsuarioPrincipal principal, Long id, boolean forcarQuorum) {
+        return aprovar(principal, id, forcarQuorum, null);
+    }
+
+    @Transactional
+    public FeriasResponseDTO aprovar(UsuarioPrincipal principal, Long id, boolean forcarQuorum,
+            String justificativaQuorum) {
         Long setorId = setorIdDaSolicitacao(id);
         autorizacao.exigirGestaoDoSetor(principal, setorId);
         Setor setor = travarSetor(setorId);
@@ -276,15 +296,30 @@ public class FeriasService {
                         ferias.getDataFim(), ferias.getId())
                 : Optional.empty();
 
-        if (violacaoQuorum.isPresent() && !forcarQuorum) {
-            throw BusinessException.conflito("QUORUM_MINIMO_VIOLADO", violacaoQuorum.get());
+        String justificativaLimpa = null;
+        if (violacaoQuorum.isPresent()) {
+            if (!forcarQuorum) {
+                throw BusinessException.conflito("QUORUM_MINIMO_VIOLADO", violacaoQuorum.get());
+            }
+            justificativaLimpa = justificativaQuorum != null ? justificativaQuorum.trim() : "";
+            if (justificativaLimpa.length() < MIN_JUSTIFICATIVA_QUORUM) {
+                throw BusinessException.conflito("JUSTIFICATIVA_QUORUM_OBRIGATORIA",
+                        "Informe uma justificativa com pelo menos " + MIN_JUSTIFICATIVA_QUORUM
+                                + " caracteres para aprovar com exceção de quórum.");
+            }
+            if (justificativaLimpa.length() > MAX_JUSTIFICATIVA_QUORUM) {
+                throw new BusinessException("A justificativa de exceção de quórum deve ter no máximo "
+                        + MAX_JUSTIFICATIVA_QUORUM + " caracteres.");
+            }
         }
 
         Usuario decisor = carregarUsuario(principal.id());
         ferias.aprovar(decisor, LocalDateTime.now(clock));
 
+        final String justFinal = justificativaLimpa;
         String detalheAuditoria = descrever(ferias)
-                + violacaoQuorum.map(msg -> " | [EXCEÇÃO DE QUÓRUM: " + msg + "]").orElse("");
+                + violacaoQuorum.map(msg -> " | [EXCEÇÃO DE QUÓRUM: " + msg + " | justificativa: " + justFinal + "]")
+                        .orElse("");
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_APROVADA, ENTIDADE, id, setorId, detalheAuditoria);
 
         publicar(Tipo.APROVADA, ferias, List.of(pessoa(ferias.getUsuario())), decisor.getNome(), null);

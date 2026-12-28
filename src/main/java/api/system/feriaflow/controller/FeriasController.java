@@ -93,8 +93,9 @@ public class FeriasController {
     @PatchMapping("/{id}/aprovar")
     public ResponseEntity<FeriasResponseDTO> aprovar(@AuthenticationPrincipal UsuarioPrincipal usuario,
             @PathVariable Long id,
-            @RequestParam(defaultValue = "false") boolean forcarQuorum) {
-        return ResponseEntity.ok(feriasService.aprovar(usuario, id, forcarQuorum));
+            @RequestParam(defaultValue = "false") boolean forcarQuorum,
+            @RequestParam(required = false) String justificativaQuorum) {
+        return ResponseEntity.ok(feriasService.aprovar(usuario, id, forcarQuorum, justificativaQuorum));
     }
 
     @PatchMapping("/{id}/rejeitar")

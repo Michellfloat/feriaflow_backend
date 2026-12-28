@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,7 +15,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +63,7 @@ class QuorumSetorServiceTest {
         autorizacao = mock(AutorizacaoService.class);
         auditoria = mock(AuditoriaService.class);
         entityManager = mock(EntityManager.class);
-        clock = Clock.fixed(Instant.parse("2026-12-16T12:00:00Z"), ZoneOffset.UTC);
+        clock = Clock.fixed(Instant.parse("2026-12-28T12:00:00Z"), ZoneOffset.UTC);
 
         service = new QuorumSetorService(quorumRepository, setorRepository, cargoRepository,
                 usuarioRepository, feriasRepository, autorizacao, auditoria, entityManager, clock);
@@ -147,6 +151,92 @@ class QuorumSetorServiceTest {
         verify(autorizacao).exigirGestorOuAdmin(admin, 10L);
         assertEquals(1, resultado.size());
         assertEquals(2, resultado.get(0).quorumMinimo());
+    }
+
+    @Test
+    void listaQuorumDoSetorComConsultaUnicaSemNPlusOne() {
+        Setor setor = comId(Setor.builder().nome("Operações").limiteSimultaneo(3).build(), 10L);
+        Cargo classe1 = comId(Cargo.builder().nome("Classe I").sigla("CLASSE_I").nivelHierarquico(1).ativo(true).build(), 1L);
+        Cargo classe2 = comId(Cargo.builder().nome("Classe II").sigla("CLASSE_II").nivelHierarquico(2).ativo(true).build(), 2L);
+
+        Usuario u1 = comId(Usuario.builder().nome("Ana").cargo(classe1).setor(setor).ativo(true).build(), 101L);
+        Usuario u2 = comId(Usuario.builder().nome("Bruno").cargo(classe2).setor(setor).ativo(true).build(), 102L);
+        LocalDate hoje = LocalDate.of(2026, 12, 28);
+
+        SolicitacaoFerias feriasHoje = comId(SolicitacaoFerias.builder()
+                .usuario(u1)
+                .setor(setor)
+                .dataInicio(hoje)
+                .dataFim(hoje.plusDays(5))
+                .status(StatusFerias.APROVADA)
+                .build(), 700L);
+
+        when(setorRepository.existsById(10L)).thenReturn(true);
+        when(cargoRepository.findByAtivoTrueOrderByNivelHierarquicoAscNomeAsc()).thenReturn(List.of(classe1, classe2));
+        when(quorumRepository.findBySetorIdComCargo(10L)).thenReturn(List.of(
+                SetorCargoQuorum.builder().setor(setor).cargo(classe1).quorumMinimo(1).build()));
+        when(usuarioRepository.findAtivosPorSetorComCargo(10L)).thenReturn(List.of(u1, u2));
+        when(feriasRepository.buscarPorSetorEPeriodo(10L, Set.of(StatusFerias.APROVADA), hoje, hoje))
+                .thenReturn(List.of(feriasHoje));
+
+        List<QuorumCargoDTO> resposta = service.listarDoSetor(10L);
+
+        assertEquals(2, resposta.size());
+        assertEquals(1, resposta.get(0).emFeriasHoje());
+        assertEquals(0, resposta.get(0).ativosHoje());
+        assertTrue(resposta.get(0).abaixoDoQuorumHoje());
+        assertEquals(0, resposta.get(1).emFeriasHoje());
+        assertFalse(resposta.get(1).abaixoDoQuorumHoje());
+        verify(feriasRepository, times(1)).buscarPorSetorEPeriodo(10L, Set.of(StatusFerias.APROVADA), hoje, hoje);
+        verify(feriasRepository, never()).buscarAprovadasPorSetorCargoEPeriodo(10L, 1L, hoje, hoje);
+    }
+
+    @Test
+    void avaliaPendentesEmLoteComUmaConsultaPorSetor() {
+        Setor setor1 = comId(Setor.builder().nome("Operações").limiteSimultaneo(3).build(), 10L);
+        Setor setor2 = comId(Setor.builder().nome("Financeiro").limiteSimultaneo(2).build(), 20L);
+        Cargo classe1 = comId(Cargo.builder().nome("Classe I").sigla("CLASSE_I").nivelHierarquico(1).ativo(true).build(), 1L);
+
+        Usuario ana = comId(Usuario.builder().nome("Ana").cargo(classe1).setor(setor1).ativo(true).build(), 101L);
+        Usuario bruno = comId(Usuario.builder().nome("Bruno").cargo(classe1).setor(setor1).ativo(true).build(), 102L);
+        Usuario carla = comId(Usuario.builder().nome("Carla").cargo(classe1).setor(setor1).ativo(true).build(), 103L);
+        Usuario diego = comId(Usuario.builder().nome("Diego").cargo(classe1).setor(setor2).ativo(true).build(), 201L);
+
+        SolicitacaoFerias pendenteAna = comId(SolicitacaoFerias.builder()
+                .usuario(ana).setor(setor1)
+                .dataInicio(LocalDate.of(2027, 1, 15)).dataFim(LocalDate.of(2027, 1, 20))
+                .status(StatusFerias.PENDENTE).build(), 601L);
+        SolicitacaoFerias pendenteCarla = comId(SolicitacaoFerias.builder()
+                .usuario(carla).setor(setor1)
+                .dataInicio(LocalDate.of(2027, 1, 18)).dataFim(LocalDate.of(2027, 1, 25))
+                .status(StatusFerias.PENDENTE).build(), 602L);
+        SolicitacaoFerias pendenteDiego = comId(SolicitacaoFerias.builder()
+                .usuario(diego).setor(setor2)
+                .dataInicio(LocalDate.of(2027, 2, 1)).dataFim(LocalDate.of(2027, 2, 10))
+                .status(StatusFerias.PENDENTE).build(), 603L);
+        SolicitacaoFerias aprovadaBruno = comId(SolicitacaoFerias.builder()
+                .usuario(bruno).setor(setor1)
+                .dataInicio(LocalDate.of(2027, 1, 10)).dataFim(LocalDate.of(2027, 1, 20))
+                .status(StatusFerias.APROVADA).build(), 500L);
+
+        when(quorumRepository.findBySetorIdComCargo(10L)).thenReturn(List.of(
+                SetorCargoQuorum.builder().setor(setor1).cargo(classe1).quorumMinimo(2).build()));
+        when(quorumRepository.findBySetorIdComCargo(20L)).thenReturn(List.of());
+        when(usuarioRepository.findAtivosPorSetorComCargo(10L)).thenReturn(List.of(ana, bruno, carla));
+        when(feriasRepository.buscarPorSetorEPeriodo(10L, Set.of(StatusFerias.APROVADA),
+                LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 25)))
+                .thenReturn(List.of(aprovadaBruno));
+
+        Map<Long, String> alertas = service.avaliarPendentesEmLote(List.of(pendenteAna, pendenteCarla, pendenteDiego));
+
+        assertTrue(alertas.containsKey(601L));
+        assertTrue(alertas.containsKey(602L));
+        assertFalse(alertas.containsKey(603L));
+        verify(quorumRepository, times(1)).findBySetorIdComCargo(10L);
+        verify(usuarioRepository, times(1)).findAtivosPorSetorComCargo(10L);
+        verify(feriasRepository, times(1)).buscarPorSetorEPeriodo(10L, Set.of(StatusFerias.APROVADA),
+                LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 25));
+        verify(usuarioRepository, never()).findAtivosPorSetorComCargo(20L);
     }
 
     private static <T> T comId(T entidade, Long id) {
