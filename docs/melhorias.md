@@ -22,3 +22,10 @@
 - **`QuorumSetorService.calendarioQuorum`:** calcula o intervalo de até 366 dias em lote (no máximo 4 consultas, sem N+1), validando permissão via `autorizacao.exigirGestaoDoSetor`.
 - **`QuorumCalendarioController`:** novo endpoint `GET /api/setores/{setorId}/calendario/quorum?inicio&fim`, mantendo `CalendarioSetorResponseDTO` retrocompatível.
 - **Testes:** `QuorumSetorServiceTest` ampliado com cenários de setor sem quórum, dias críticos/risco em lote e intervalo inválido.
+
+## P4 — Painel de Risco de Férias / Período Concessivo (29/12/2026)
+
+- **`RiscoFeriasDTO`:** consolida contadores por severidade (`VENCIDO`, `CRITICO`, `ALERTA`, `ATENCAO`), `totalSemDataAdmissao`, `totalComPendente` e lista de itens com `diasParaVencer` e `coberturaPendente`.
+- **`RiscoFeriasService`:** reaproveita `RegrasCltService.saldo(...)` com `LEFT JOIN FETCH u.cargo` (incluindo colaboradores sem cargo), respeita permissões por setor/gestor/admin e ordena por urgência.
+- **`RiscoFeriasController`:** novo endpoint `GET /api/ferias/risco-vencimento?setorId&diasLimite=90&referencia`.
+- **Testes:** novo `RiscoFeriasServiceTest` cobrindo classificação, ordenação, `dataAdmissao` nula, CLT desabilitada e janela inválida.
