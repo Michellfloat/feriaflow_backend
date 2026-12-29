@@ -3,12 +3,15 @@ package api.system.feriaflow.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,7 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import api.system.feriaflow.dto.request.AtualizarQuorumSetorRequestDTO;
 import api.system.feriaflow.dto.request.AtualizarQuorumSetorRequestDTO.ItemQuorumRequestDTO;
+import api.system.feriaflow.dto.response.CalendarioQuorumDTO;
+import api.system.feriaflow.dto.response.CalendarioQuorumDTO.CargoNoDia;
+import api.system.feriaflow.dto.response.CalendarioQuorumDTO.DiaQuorum;
+import api.system.feriaflow.dto.response.CalendarioQuorumDTO.ResumoCargoQuorum;
 import api.system.feriaflow.dto.response.QuorumCargoDTO;
+import api.system.feriaflow.exception.BusinessException;
 import api.system.feriaflow.exception.ResourceNotFoundException;
 import api.system.feriaflow.model.Cargo;
 import api.system.feriaflow.model.Setor;
@@ -41,6 +49,7 @@ public class QuorumSetorService {
     private static final Set<StatusFerias> SOMENTE_APROVADAS = EnumSet.of(StatusFerias.APROVADA);
     private static final Set<StatusFerias> ATIVAS = EnumSet.of(StatusFerias.PENDENTE, StatusFerias.APROVADA);
     private static final int MAX_NOMES_ALERTA = 3;
+    private static final long MAX_DIAS_CALENDARIO = 366;
 
     public record AnaliseQuorum(String alertaQuorum, String alertaConcorrencia) {
         public static final AnaliseQuorum VAZIA = new AnaliseQuorum(null, null);
@@ -119,6 +128,143 @@ public class QuorumSetorService {
                     abaixoHoje));
         }
         return resposta;
+    }
+
+    /**
+     * Retorna a visão diária de quórum mínimo por classe ativa configurada no setor para o período [inicio, fim].
+     * Faz no máximo 4 consultas (setor, quóruns, ativos e férias ativas do intervalo), evitando N+1.
+     */
+    @Transactional(readOnly = true)
+    public CalendarioQuorumDTO calendarioQuorum(UsuarioPrincipal ator, Long setorId, LocalDate inicio, LocalDate fim) {
+        autorizacao.exigirGestaoDoSetor(ator, setorId);
+        if (inicio == null || fim == null) {
+            throw new BusinessException("Informe a data inicial e a data final.");
+        }
+        if (fim.isBefore(inicio)) {
+            throw new BusinessException("A data final não pode ser anterior à data inicial.");
+        }
+        if (ChronoUnit.DAYS.between(inicio, fim) + 1 > MAX_DIAS_CALENDARIO) {
+            throw new BusinessException("O intervalo do calendário deve ter no máximo " + MAX_DIAS_CALENDARIO
+                    + " dias.");
+        }
+
+        Setor setor = setorRepository.findById(setorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado com ID: " + setorId));
+
+        List<SetorCargoQuorum> configurados = quorumRepository.findBySetorIdComCargo(setorId).stream()
+                .filter(q -> q.getCargo() != null
+                        && Boolean.TRUE.equals(q.getCargo().getAtivo())
+                        && q.getQuorumMinimo() != null
+                        && q.getQuorumMinimo() > 0)
+                .sorted(Comparator
+                        .comparing((SetorCargoQuorum q) -> q.getCargo().getNivelHierarquico(),
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(q -> q.getCargo().getNome(),
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .toList();
+
+        if (configurados.isEmpty()) {
+            return new CalendarioQuorumDTO(setorId, setor.getNome(), inicio, fim, List.of(), List.of());
+        }
+
+        Map<Long, Integer> totalAtivosPorCargo = contarAtivosPorCargo(
+                usuarioRepository.findAtivosPorSetorComCargo(setorId));
+
+        Map<Long, List<SolicitacaoFerias>> aprovadasPorCargo = new HashMap<>();
+        Map<Long, List<SolicitacaoFerias>> pendentesPorCargo = new HashMap<>();
+        for (SolicitacaoFerias f : feriasRepository.buscarPorSetorEPeriodo(setorId, ATIVAS, inicio, fim)) {
+            if (f.getUsuario() == null || f.getUsuario().getCargo() == null
+                    || f.getDataInicio() == null || f.getDataFim() == null) {
+                continue;
+            }
+            Long cargoId = f.getUsuario().getCargo().getId();
+            if (f.getStatus() == StatusFerias.APROVADA) {
+                aprovadasPorCargo.computeIfAbsent(cargoId, ignored -> new ArrayList<>()).add(f);
+            } else if (f.getStatus() == StatusFerias.PENDENTE) {
+                pendentesPorCargo.computeIfAbsent(cargoId, ignored -> new ArrayList<>()).add(f);
+            }
+        }
+
+        Map<Long, Integer> diasAbaixoPorCargo = new HashMap<>();
+        Map<Long, Integer> diasRiscoPorCargo = new HashMap<>();
+        List<DiaQuorum> dias = new ArrayList<>();
+
+        for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
+            final LocalDate dataRef = dia;
+            boolean diaComViolacao = false;
+            boolean diaComRisco = false;
+            boolean diaComMovimento = false;
+            List<CargoNoDia> cargosNoDia = new ArrayList<>();
+
+            for (SetorCargoQuorum q : configurados) {
+                Cargo cargo = q.getCargo();
+                Long cargoId = cargo.getId();
+                int quorumMinimo = q.getQuorumMinimo();
+                int totalAtivos = totalAtivosPorCargo.getOrDefault(cargoId, 0);
+
+                Map<Long, String> aprovadosNoDia = coletarUsuariosNoDia(
+                        aprovadasPorCargo.getOrDefault(cargoId, List.of()), dataRef);
+                Map<Long, String> pendentesNoDia = coletarUsuariosNoDia(
+                        pendentesPorCargo.getOrDefault(cargoId, List.of()), dataRef);
+                pendentesNoDia.keySet().removeAll(aprovadosNoDia.keySet());
+
+                int emFeriasAprovadas = aprovadosNoDia.size();
+                int qtdPendentes = pendentesNoDia.size();
+                int ativosRestantes = Math.max(0, totalAtivos - emFeriasAprovadas);
+                int ativosSeTodasAprovadas = Math.max(0, totalAtivos - emFeriasAprovadas - qtdPendentes);
+                boolean abaixoQuorum = ativosRestantes < quorumMinimo;
+                boolean riscoPendente = !abaixoQuorum && qtdPendentes > 0 && ativosSeTodasAprovadas < quorumMinimo;
+
+                if (abaixoQuorum) {
+                    diasAbaixoPorCargo.merge(cargoId, 1, Integer::sum);
+                    diaComViolacao = true;
+                } else if (riscoPendente) {
+                    diasRiscoPorCargo.merge(cargoId, 1, Integer::sum);
+                    diaComRisco = true;
+                }
+
+                if (emFeriasAprovadas > 0 || qtdPendentes > 0 || abaixoQuorum || riscoPendente) {
+                    diaComMovimento = true;
+                }
+
+                cargosNoDia.add(new CargoNoDia(
+                        cargoId,
+                        cargo.getNome(),
+                        cargo.getSigla(),
+                        Objects.requireNonNullElse(cargo.getNivelHierarquico(), 0),
+                        quorumMinimo,
+                        totalAtivos,
+                        emFeriasAprovadas,
+                        qtdPendentes,
+                        ativosRestantes,
+                        ativosSeTodasAprovadas,
+                        abaixoQuorum,
+                        riscoPendente,
+                        ordenarNomes(aprovadosNoDia),
+                        ordenarNomes(pendentesNoDia)));
+            }
+
+            if (diaComMovimento) {
+                dias.add(new DiaQuorum(dataRef, diaComViolacao, diaComRisco, cargosNoDia));
+            }
+        }
+
+        List<ResumoCargoQuorum> resumoCargos = new ArrayList<>();
+        for (SetorCargoQuorum q : configurados) {
+            Cargo cargo = q.getCargo();
+            Long cargoId = cargo.getId();
+            resumoCargos.add(new ResumoCargoQuorum(
+                    cargoId,
+                    cargo.getNome(),
+                    cargo.getSigla(),
+                    Objects.requireNonNullElse(cargo.getNivelHierarquico(), 0),
+                    q.getQuorumMinimo(),
+                    totalAtivosPorCargo.getOrDefault(cargoId, 0),
+                    diasAbaixoPorCargo.getOrDefault(cargoId, 0),
+                    diasRiscoPorCargo.getOrDefault(cargoId, 0)));
+        }
+
+        return new CalendarioQuorumDTO(setorId, setor.getNome(), inicio, fim, resumoCargos, dias);
     }
 
     @Transactional
@@ -442,6 +588,30 @@ public class QuorumSetorService {
         }
 
         return Optional.empty();
+    }
+
+    private Map<Long, String> coletarUsuariosNoDia(List<SolicitacaoFerias> lista, LocalDate dataRef) {
+        Map<Long, String> usuarios = new LinkedHashMap<>();
+        long anonSeq = -1L;
+        for (SolicitacaoFerias f : lista) {
+            if (dataRef.isBefore(f.getDataInicio()) || dataRef.isAfter(f.getDataFim())) {
+                continue;
+            }
+            Usuario u = f.getUsuario();
+            if (u == null) {
+                continue;
+            }
+            Long chave = u.getId() != null ? u.getId() : anonSeq--;
+            String nome = u.getNome() != null && !u.getNome().isBlank() ? u.getNome() : "Colaborador";
+            usuarios.putIfAbsent(chave, nome);
+        }
+        return usuarios;
+    }
+
+    private List<String> ordenarNomes(Map<Long, String> usuarios) {
+        List<String> nomes = new ArrayList<>(usuarios.values());
+        nomes.sort(String.CASE_INSENSITIVE_ORDER);
+        return nomes;
     }
 
     private Map<Long, Integer> contarAtivosPorCargo(List<Usuario> ativosSetor) {

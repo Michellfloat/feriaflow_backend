@@ -15,3 +15,10 @@
 - **`FeriasService`:** `verificarDisponibilidade` e `listarPendentes` agora retornam `alertaConcorrencia` sem bloquear nem disparar `QUORUM_MINIMO_VIOLADO`.
 - **Ciclo de vida automático (`EncerramentoRodizioService`, `EncerramentoRodizioScheduler`, `RodizioSchedulingConfig`):** criado somente se `StatusSubstituicao.CONCLUIDA` estiver disponível, sem `CHECK` bloqueante em migrations e sem filtro exclusivo `ATIVA` nas queries de ciclo (execução diária às 00:15 America/Sao_Paulo, desativável via `app.rodizio.encerramento-automatico.habilitado=false`).
 - **Testes:** `QuorumSetorServiceTest` ampliado (concorrência pendente e ocultação de nomes) e `EncerramentoRodizioServiceTest` adicionado quando o ciclo de vida foi criado.
+
+## P3 — Quórum Visível no Calendário do Setor (29/12/2026)
+
+- **`CalendarioQuorumDTO`:** resumo por classe (`diasAbaixoQuorum`, `diasRiscoPendente`) e detalhamento diário com listas de ausentes aprovados e pendentes.
+- **`QuorumSetorService.calendarioQuorum`:** calcula o intervalo de até 366 dias em lote (no máximo 4 consultas, sem N+1), validando permissão via `autorizacao.exigirGestaoDoSetor`.
+- **`QuorumCalendarioController`:** novo endpoint `GET /api/setores/{setorId}/calendario/quorum?inicio&fim`, mantendo `CalendarioSetorResponseDTO` retrocompatível.
+- **Testes:** `QuorumSetorServiceTest` ampliado com cenários de setor sem quórum, dias críticos/risco em lote e intervalo inválido.
