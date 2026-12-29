@@ -19,13 +19,23 @@ public record FeriasResponseDTO(
         LocalDateTime decididoEm,
         LocalDateTime criadoEm,
         String cargoNome,
-        String alertaQuorum) {
+        String alertaQuorum,
+        String alertaConcorrencia) {
+
+    /** Retrocompatibilidade com chamadas da V7/P1. */
+    public FeriasResponseDTO(Long id, Long usuarioId, String usuarioNome, Long setorId,
+            LocalDate dataInicio, LocalDate dataFim, long dias, StatusFerias status,
+            String motivoRejeicao, String decididoPorNome, LocalDateTime decididoEm, LocalDateTime criadoEm,
+            String cargoNome, String alertaQuorum) {
+        this(id, usuarioId, usuarioNome, setorId, dataInicio, dataFim, dias, status,
+                motivoRejeicao, decididoPorNome, decididoEm, criadoEm, cargoNome, alertaQuorum, null);
+    }
 
     /** Retrocompatibilidade com chamadas anteriores à V7. */
     public FeriasResponseDTO(Long id, Long usuarioId, String usuarioNome, Long setorId,
             LocalDate dataInicio, LocalDate dataFim, long dias, StatusFerias status,
             String motivoRejeicao, String decididoPorNome, LocalDateTime decididoEm, LocalDateTime criadoEm) {
         this(id, usuarioId, usuarioNome, setorId, dataInicio, dataFim, dias, status,
-                motivoRejeicao, decididoPorNome, decididoEm, criadoEm, null, null);
+                motivoRejeicao, decididoPorNome, decididoEm, criadoEm, null, null, null);
     }
 }

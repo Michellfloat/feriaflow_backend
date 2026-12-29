@@ -44,6 +44,7 @@ import api.system.feriaflow.repository.SubstituicaoRodizioRepository;
 import api.system.feriaflow.repository.UsuarioRepository;
 import api.system.feriaflow.security.UsuarioPrincipal;
 import api.system.feriaflow.service.OcupacaoCalculator.Periodo;
+import api.system.feriaflow.service.QuorumSetorService.AnaliseQuorum;
 import jakarta.persistence.EntityManager;
 
 @Service
@@ -174,12 +175,20 @@ public class FeriasService {
             Setor setor = setorRepository.findById(setorId)
                     .orElseThrow(() -> new ResourceNotFoundException("Setor não encontrado."));
             validarLimiteDoSetor(setor, inicio, fim, null);
-            String alertaQuorum = quorumService != null
-                    ? quorumService.verificarViolacao(setor, usuario, inicio, fim, null).orElse(null)
+            AnaliseQuorum analise = quorumService != null
+                    ? quorumService.analisarDisponibilidade(setor, usuario, inicio, fim, null, false)
                     : null;
-            return new DisponibilidadeResponseDTO(inicio, fim, dias, true, null, null, alertaQuorum);
+            return new DisponibilidadeResponseDTO(
+                    inicio,
+                    fim,
+                    dias,
+                    true,
+                    null,
+                    null,
+                    analise != null ? analise.alertaQuorum() : null,
+                    analise != null ? analise.alertaConcorrencia() : null);
         } catch (BusinessException e) {
-            return new DisponibilidadeResponseDTO(inicio, fim, dias, false, e.getCodigo(), e.getMessage(), null);
+            return new DisponibilidadeResponseDTO(inicio, fim, dias, false, e.getCodigo(), e.getMessage(), null, null);
         }
     }
 
@@ -253,11 +262,17 @@ public class FeriasService {
             Set<Long> setores = autorizacao.setoresGeridos(principal);
             pendentes = setores.isEmpty() ? List.of() : feriasRepository.findPendentesDosSetores(setores);
         }
-        Map<Long, String> alertasPorId = quorumService != null
-                ? quorumService.avaliarPendentesEmLote(pendentes)
+        Map<Long, AnaliseQuorum> analisesPorId = quorumService != null
+                ? quorumService.avaliarPendentesDetalhadoEmLote(pendentes)
                 : Map.of();
         return pendentes.stream()
-                .map(f -> FeriasMapper.toResponse(f, alertasPorId.get(f.getId())))
+                .map(f -> {
+                    AnaliseQuorum analise = analisesPorId.get(f.getId());
+                    return FeriasMapper.toResponse(
+                            f,
+                            analise != null ? analise.alertaQuorum() : null,
+                            analise != null ? analise.alertaConcorrencia() : null);
+                })
                 .toList();
     }
 
