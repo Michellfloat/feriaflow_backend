@@ -60,6 +60,16 @@ public class SolicitacaoFerias extends BaseEntity {
     @Column(name = "decidido_em")
     private LocalDateTime decididoEm;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelado_por_id")
+    private Usuario canceladoPor;
+
+    @Column(name = "cancelado_em")
+    private LocalDateTime canceladoEm;
+
+    @Column(name = "motivo_cancelamento")
+    private String motivoCancelamento;
+
     /** Início do período aquisitivo (CLT) ao qual os dias foram debitados; nulo se a CLT estava desligada. */
     @Column(name = "periodo_aquisitivo_inicio")
     private LocalDate periodoAquisitivoInicio;
@@ -88,6 +98,22 @@ public class SolicitacaoFerias extends BaseEntity {
     public void cancelar() {
         exigirPendente();
         this.status = StatusFerias.CANCELADA;
+    }
+
+    /** Cancelamento exclusivo da gestão para férias já aprovadas que ainda não começaram. */
+    public void cancelarAprovada(Usuario por, String motivo, LocalDateTime agora, LocalDate hoje) {
+        if (status != StatusFerias.APROVADA) {
+            throw BusinessException.conflito("FERIAS_STATUS_INVALIDO",
+                    "Apenas solicitações aprovadas podem ser canceladas por esta ação (status atual: " + status + ").");
+        }
+        if (!dataInicio.isAfter(hoje)) {
+            throw BusinessException.conflito("PERIODO_JA_INICIADO",
+                    "Não é possível cancelar férias já iniciadas ou com início na data de hoje.");
+        }
+        this.status = StatusFerias.CANCELADA;
+        this.canceladoPor = por;
+        this.canceladoEm = agora;
+        this.motivoCancelamento = motivo;
     }
 
     private void exigirPendente() {

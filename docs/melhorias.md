@@ -29,3 +29,11 @@
 - **`RiscoFeriasService`:** reaproveita `RegrasCltService.saldo(...)` com `LEFT JOIN FETCH u.cargo` (incluindo colaboradores sem cargo), respeita permissões por setor/gestor/admin e ordena por urgência.
 - **`RiscoFeriasController`:** novo endpoint `GET /api/ferias/risco-vencimento?setorId&diasLimite=90&referencia`.
 - **Testes:** novo `RiscoFeriasServiceTest` cobrindo classificação, ordenação, `dataAdmissao` nula, CLT desabilitada e janela inválida.
+
+## P5 — Sigilo e E-mails no Cancelamento de Férias Aprovadas (30/12/2026)
+
+- **`V8__cancelamento_ferias_aprovadas.sql` e `SolicitacaoFerias`:** novas colunas `cancelado_por_id` (`ON DELETE SET NULL`), `cancelado_em` e `motivo_cancelamento`.
+- **`FeriasResponseDTO` e `FeriasMapper`:** exposição dos metadados de cancelamento (com construtores de retrocompatibilidade).
+- **`FeriasService`:** removido vazamento do motivo de cancelamento em `SubstituicaoRodizio.motivoCancelamento` e na auditoria `RODIZIO_CANCELADO`; motivo completo permanece restrito a `solicitacoes_ferias`, à auditoria `FERIAS_CANCELADA` e ao e-mail individual do titular.
+- **`FeriasNotificacaoEvento` e `NotificacaoService`:** novos eventos `CANCELADA` (titular, com motivo) e `RODIZIO_CANCELADO_FERIAS` (substituto, sem motivo), ambos bloqueados no `WebhookCanal` para manter sigilo fora de e-mail.
+- **Testes:** `FeriasCancelamentoGestaoTest` atualizado e novo `NotificacaoCancelamentoSigiloTest`.

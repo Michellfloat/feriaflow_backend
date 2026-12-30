@@ -13,9 +13,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import api.system.feriaflow.config.AppProperties;
 import api.system.feriaflow.notificacao.CanalNotificacao.Mensagem;
 import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Pessoa;
+import api.system.feriaflow.notificacao.FeriasNotificacaoEvento.Tipo;
 
 /**
- * Monta a mensagem e entrega por todos os canais habilitados.
+ * Monta a mensagem e entrega pelos canais habilitados (eventos de cancelamento não vão para webhook compartilhado).
  * Roda APÓS o commit e em outra thread: só notifica o que de fato foi gravado e uma falha de e-mail/webhook
  * jamais desfaz ou atrasa a ação do usuário.
  */
@@ -44,9 +45,14 @@ public class NotificacaoService {
         if (!props.notificacoes().habilitado() || evento.destinatarios().isEmpty()) {
             return;
         }
+        boolean apenasEmail = evento.tipo() == Tipo.CANCELADA
+                || evento.tipo() == Tipo.RODIZIO_CANCELADO_FERIAS;
         Mensagem mensagem = montar(evento);
         for (CanalNotificacao canal : canais) {
             try {
+                if (apenasEmail && canal instanceof WebhookCanal) {
+                    continue;
+                }
                 if (canal.habilitado()) {
                     canal.enviar(mensagem);
                 }
@@ -74,6 +80,21 @@ public class NotificacaoService {
                     "Sua solicitação de férias foi rejeitada",
                     "Sua solicitação de " + periodo + " foi rejeitada por " + e.decididoPorNome()
                             + ".\nMotivo: " + e.motivo() + "\nDetalhes em: " + base + "/minhas-ferias");
+            case CANCELADA -> {
+                String linhaMotivo = (e.motivo() != null && !e.motivo().isBlank())
+                        ? "\nMotivo: " + e.motivo()
+                        : "";
+                yield new Mensagem(para,
+                        "Suas férias aprovadas foram canceladas",
+                        "Suas férias aprovadas de " + periodo + " foram canceladas por " + e.decididoPorNome()
+                                + "." + linhaMotivo + "\nDetalhes em: " + base + "/minhas-ferias");
+            }
+            case RODIZIO_CANCELADO_FERIAS -> new Mensagem(para,
+                    "Substituição na Escala Rodízio cancelada",
+                    "A sua designação como substituto(a) de " + e.colaboradorNome() + " (" + e.setorNome()
+                            + ") no período de " + periodo + " foi cancelada por " + e.decididoPorNome()
+                            + ", pois as férias do titular foram canceladas."
+                            + "\nConfira a escala atualizada em: " + base + "/rodizio");
         };
     }
 }

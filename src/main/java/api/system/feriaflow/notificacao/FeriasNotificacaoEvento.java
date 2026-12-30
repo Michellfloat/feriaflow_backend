@@ -20,7 +20,11 @@ public record FeriasNotificacaoEvento(
         String motivo) {
 
     public enum Tipo {
-        NOVA_SOLICITACAO, APROVADA, REJEITADA
+        NOVA_SOLICITACAO,
+        APROVADA,
+        REJEITADA,
+        CANCELADA,
+        RODIZIO_CANCELADO_FERIAS
     }
 
     public record Pessoa(String nome, String email) {

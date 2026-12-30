@@ -35,6 +35,9 @@ public final class FeriasMapper {
                 f.getCriadoEm(),
                 cargoNome,
                 alertaQuorum,
-                alertaConcorrencia);
+                alertaConcorrencia,
+                f.getMotivoCancelamento(),
+                f.getCanceladoPor() != null ? f.getCanceladoPor().getNome() : null,
+                f.getCanceladoEm());
     }
 }

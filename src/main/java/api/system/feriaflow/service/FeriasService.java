@@ -57,6 +57,9 @@ public class FeriasService {
     private static final long MAX_DIAS_CALENDARIO = 366;
     private static final int MIN_JUSTIFICATIVA_QUORUM = 10;
     private static final int MAX_JUSTIFICATIVA_QUORUM = 500;
+    private static final int MIN_MOTIVO_CANCELAMENTO = 10;
+    private static final int MAX_MOTIVO_CANCELAMENTO = 500;
+    private static final String MOTIVO_RODIZIO_FERIAS_CANCELADAS = "Férias do titular canceladas pela gestão.";
     private static final String ENTIDADE = "SolicitacaoFerias";
 
     private final SolicitacaoFeriasRepository feriasRepository;
@@ -223,26 +226,6 @@ public class FeriasService {
         SolicitacaoFerias ferias = carregarSolicitacao(id);
         ferias.cancelar();
 
-        if (substituicaoRepository != null) {
-            substituicaoRepository.findAtivaPorFeriasId(id).ifPresent(sub -> {
-                Usuario cancelador = usuarioRepository.findById(principal.id()).orElse(null);
-                sub.setStatus(StatusSubstituicao.CANCELADA);
-                sub.setCanceladoPor(cancelador);
-                sub.setCanceladoEm(LocalDateTime.now(clock));
-                sub.setMotivoCancelamento("Período de férias do titular cancelado");
-
-                String nomeTitular = sub.getTitular() != null ? sub.getTitular().getNome() : ferias.getUsuario().getNome();
-                String nomeSubstituto = sub.getSubstituto() != null ? sub.getSubstituto().getNome() : "Substituto";
-                LocalDate inicioSub = sub.getDataInicio() != null ? sub.getDataInicio() : ferias.getDataInicio();
-                LocalDate fimSub = sub.getDataFim() != null ? sub.getDataFim() : ferias.getDataFim();
-
-                auditoria.registrar(principal, AcaoAuditoria.RODIZIO_CANCELADO, "SubstituicaoRodizio", sub.getId(),
-                        setorId,
-                        String.format("Cancelamento automático: férias do titular canceladas (%s por %s, %s a %s)",
-                                nomeTitular, nomeSubstituto, inicioSub.format(DATA_BR), fimSub.format(DATA_BR)));
-            });
-        }
-
         auditoria.registrar(principal, AcaoAuditoria.FERIAS_CANCELADA, ENTIDADE, id, setorId, descrever(ferias));
         log.info("Férias {} canceladas pelo colaborador {}", id, principal.id());
         return FeriasMapper.toResponse(ferias);
@@ -361,6 +344,61 @@ public class FeriasService {
         return FeriasMapper.toResponse(ferias);
     }
 
+    /**
+     * Cancela férias já aprovadas que ainda não começaram (exclusivo para gestor do setor ou admin).
+     * Modelo de sigilo: o motivo completo é persistido apenas na solicitação, na auditoria FERIAS_CANCELADA
+     * e no e-mail individual enviado ao titular. Substituição ativa é cancelada automaticamente sem expor o motivo.
+     */
+    @Transactional
+    public FeriasResponseDTO cancelarAprovada(UsuarioPrincipal principal, Long id, String motivo) {
+        Long setorId = setorIdDaSolicitacao(id);
+        autorizacao.exigirGestaoDoSetor(principal, setorId);
+        travarSetor(setorId);
+
+        SolicitacaoFerias ferias = carregarSolicitacao(id);
+        impedirAutoCancelamento(principal, ferias);
+
+        String motivoLimpo = motivo != null ? motivo.trim() : "";
+        if (motivoLimpo.length() < MIN_MOTIVO_CANCELAMENTO) {
+            throw BusinessException.conflito("MOTIVO_CANCELAMENTO_OBRIGATORIO",
+                    "Informe um motivo com pelo menos " + MIN_MOTIVO_CANCELAMENTO
+                            + " caracteres para cancelar férias aprovadas.");
+        }
+        if (motivoLimpo.length() > MAX_MOTIVO_CANCELAMENTO) {
+            throw new BusinessException("O motivo do cancelamento deve ter no máximo "
+                    + MAX_MOTIVO_CANCELAMENTO + " caracteres.");
+        }
+
+        Usuario cancelador = carregarUsuario(principal.id());
+        LocalDateTime agora = LocalDateTime.now(clock);
+        ferias.cancelarAprovada(cancelador, motivoLimpo, agora, LocalDate.now(clock));
+
+        Optional<AvisoRodizioCancelado> avisoRodizio = cancelarRodizioAtivoSeExistir(
+                principal, cancelador, ferias, setorId, agora);
+
+        auditoria.registrar(principal, AcaoAuditoria.FERIAS_CANCELADA, ENTIDADE, id, setorId,
+                descrever(ferias) + " | cancelada pela gestão | motivo: " + motivoLimpo);
+
+        // E-mail sigiloso somente ao titular (com motivo completo)
+        publicar(Tipo.CANCELADA, ferias, List.of(pessoa(ferias.getUsuario())), cancelador.getNome(), motivoLimpo);
+
+        // E-mail sigiloso somente ao substituto (sem motivo interno do titular)
+        avisoRodizio.ifPresent(aviso -> eventos.publishEvent(new FeriasNotificacaoEvento(
+                Tipo.RODIZIO_CANCELADO_FERIAS,
+                ferias.getId(),
+                ferias.getUsuario().getNome(),
+                ferias.getSetor().getNome(),
+                aviso.inicio(),
+                aviso.fim(),
+                aviso.dias(),
+                List.of(aviso.substituto()),
+                cancelador.getNome(),
+                null)));
+
+        log.info("Férias aprovadas {} canceladas pela gestão (usuário {})", id, principal.id());
+        return FeriasMapper.toResponse(ferias);
+    }
+
     @Transactional
     public CalendarioSetorResponseDTO calendarioDoSetor(UsuarioPrincipal principal, Long setorId, LocalDate inicio,
             LocalDate fim) {
@@ -397,6 +435,43 @@ public class FeriasService {
     }
 
     // ------------------------------------------------------------------ regras internas
+
+    private record AvisoRodizioCancelado(Pessoa substituto, LocalDate inicio, LocalDate fim, long dias) {
+    }
+
+    private Optional<AvisoRodizioCancelado> cancelarRodizioAtivoSeExistir(UsuarioPrincipal principal,
+            Usuario cancelador, SolicitacaoFerias ferias, Long setorId, LocalDateTime agora) {
+        if (substituicaoRepository == null) {
+            return Optional.empty();
+        }
+        return substituicaoRepository.findAtivaPorFeriasId(ferias.getId()).flatMap(sub -> {
+            sub.setStatus(StatusSubstituicao.CANCELADA);
+            sub.setCanceladoPor(cancelador);
+            sub.setCanceladoEm(agora);
+            // Sigilo: não copia o motivo interno do cancelamento das férias para a Escala Rodízio
+            sub.setMotivoCancelamento(MOTIVO_RODIZIO_FERIAS_CANCELADAS);
+
+            String nomeTitular = sub.getTitular() != null ? sub.getTitular().getNome() : ferias.getUsuario().getNome();
+            Usuario substituto = sub.getSubstituto();
+            String nomeSubstituto = substituto != null ? substituto.getNome() : "Substituto";
+            LocalDate inicioSub = sub.getDataInicio() != null ? sub.getDataInicio() : ferias.getDataInicio();
+            LocalDate fimSub = sub.getDataFim() != null ? sub.getDataFim() : ferias.getDataFim();
+
+            auditoria.registrar(principal, AcaoAuditoria.RODIZIO_CANCELADO, "SubstituicaoRodizio", sub.getId(),
+                    setorId,
+                    String.format(
+                            "Cancelamento automático: férias aprovadas do titular canceladas pela gestão (%s por %s, %s a %s)",
+                            nomeTitular, nomeSubstituto, inicioSub.format(DATA_BR), fimSub.format(DATA_BR)));
+
+            if (substituto == null || substituto.getEmail() == null || substituto.getEmail().isBlank()
+                    || (ferias.getUsuario() != null && substituto.getId() != null
+                            && substituto.getId().equals(ferias.getUsuario().getId()))) {
+                return Optional.empty();
+            }
+            long diasSub = ChronoUnit.DAYS.between(inicioSub, fimSub) + 1;
+            return Optional.of(new AvisoRodizioCancelado(pessoa(substituto), inicioSub, fimSub, diasSub));
+        });
+    }
 
     private void validarPeriodo(LocalDate inicio, LocalDate fim) {
         if (fim.isBefore(inicio)) {
@@ -448,6 +523,13 @@ public class FeriasService {
         if (ferias.getUsuario().getId().equals(principal.id())) {
             throw BusinessException.conflito("AUTO_APROVACAO",
                     "Você não pode decidir sobre a sua própria solicitação. Peça a outro responsável.");
+        }
+    }
+
+    private void impedirAutoCancelamento(UsuarioPrincipal principal, SolicitacaoFerias ferias) {
+        if (ferias.getUsuario().getId().equals(principal.id())) {
+            throw BusinessException.conflito("AUTO_CANCELAMENTO",
+                    "Você não pode cancelar as suas próprias férias aprovadas. Peça a outro responsável.");
         }
     }
 
